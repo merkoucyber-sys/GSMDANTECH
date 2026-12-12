@@ -1,0 +1,312 @@
+from datetime import timedelta
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.utils import timezone
+
+from .credentials import decrypt_secret, encrypt_secret
+
+
+class Supplier(models.Model):
+    class IntegrationType(models.TextChoices):
+        MANUAL = "manual", "Manual fulfillment"
+        REST = "rest", "REST API"
+
+    name = models.CharField(max_length=120, unique=True)
+    integration_type = models.CharField(
+        max_length=12,
+        choices=IntegrationType.choices,
+        default=IntegrationType.MANUAL,
+    )
+    api_base_url = models.URLField(blank=True)
+    api_credentials_encrypted = models.TextField(blank=True, editable=False)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("name",)
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def has_api_credentials(self):
+        return bool(self.api_credentials_encrypted)
+
+    def set_api_credentials(self, credentials):
+        self.api_credentials_encrypted = encrypt_secret(credentials)
+
+    def get_api_credentials(self):
+        return decrypt_secret(self.api_credentials_encrypted)
+
+
+class ToolProduct(models.Model):
+    class RentalDurationUnit(models.TextChoices):
+        HOURS = "hours", "Hours"
+        DAYS = "days", "Days"
+        MONTHS = "months", "Months"
+
+    name = models.CharField(max_length=120, unique=True)
+    category = models.CharField(max_length=80, default="Other")
+    description = models.CharField(max_length=255)
+    icon = models.ImageField(upload_to="tool_icons/", blank=True)
+    rental_price_per_day = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        validators=[MinValueValidator(0.01)],
+    )
+    rental_duration_value = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1)],
+    )
+    rental_duration_unit = models.CharField(
+        max_length=8,
+        choices=RentalDurationUnit.choices,
+        default=RentalDurationUnit.DAYS,
+    )
+    is_rentable = models.BooleanField(default=True)
+    supports_credits = models.BooleanField(default=True)
+    credit_price = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        validators=[MinValueValidator(1.00)],
+    )
+    supplier = models.ForeignKey(
+        Supplier,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="products",
+    )
+    supplier_product_code = models.CharField(max_length=128, blank=True)
+    supplier_cost = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(0)],
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("name",)
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def rental_duration(self):
+        if self.rental_duration_unit == self.RentalDurationUnit.HOURS:
+            return timedelta(hours=self.rental_duration_value)
+        if self.rental_duration_unit == self.RentalDurationUnit.MONTHS:
+            return timedelta(days=self.rental_duration_value * 30)
+        return timedelta(days=self.rental_duration_value)
+
+    @property
+    def rental_duration_display(self):
+        unit = self.rental_duration_unit[:-1]
+        if self.rental_duration_value != 1:
+            unit += "s"
+        return f"{self.rental_duration_value} {unit}"
+
+
+class SupplierOffer(models.Model):
+    class OfferType(models.TextChoices):
+        RENTAL = "rental", "Rental"
+        ACTIVATION = "activation", "Activation"
+        CREDITS = "credits", "Credits"
+
+    supplier = models.ForeignKey(
+        Supplier,
+        on_delete=models.PROTECT,
+        related_name="offers",
+    )
+    name = models.CharField(max_length=120, unique=True)
+    offer_type = models.CharField(max_length=12, choices=OfferType.choices)
+    duration = models.CharField(max_length=40)
+    description = models.CharField(max_length=255)
+    service_id = models.CharField(max_length=128)
+    requires_registered_email = models.BooleanField(default=False)
+    price = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        validators=[MinValueValidator(0.01)],
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("offer_type", "duration")
+
+    def save(self, *args, **kwargs):
+        self.requires_registered_email = self.offer_type in (
+            self.OfferType.ACTIVATION,
+            self.OfferType.CREDITS,
+        )
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.name} ({self.duration})"
+
+
+class ResellerPrice(models.Model):
+    reseller = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="reseller_prices",
+    )
+    product = models.ForeignKey(
+        ToolProduct,
+        on_delete=models.CASCADE,
+        related_name="reseller_prices",
+    )
+    rental_price_per_day = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        validators=[MinValueValidator(0.01)],
+    )
+    credit_price = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        validators=[MinValueValidator(1.00)],
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("reseller__username", "product__name")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("reseller", "product"),
+                name="unique_reseller_product_price",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.reseller_id and self.reseller.role != "reseller":
+            raise ValidationError({
+                "reseller": "Custom prices can only be assigned to reseller accounts."
+            })
+
+    def __str__(self):
+        return f"{self.reseller.username}: {self.product.name}"
+
+
+class CreditBalance(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="tool_credit_balances",
+    )
+    product = models.ForeignKey(
+        ToolProduct,
+        on_delete=models.CASCADE,
+        related_name="credit_balances",
+    )
+    balance = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("user", "product"), name="unique_user_tool_credits"),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username}: {self.product.name} ({self.balance} credits)"
+
+
+class ToolAccessAccount(models.Model):
+    class Status(models.TextChoices):
+        AVAILABLE = "available", "Available"
+        ASSIGNED = "assigned", "Assigned"
+        ROTATION_REQUIRED = "rotation_required", "Rotation required"
+        DISABLED = "disabled", "Disabled"
+
+    tool = models.ForeignKey(
+        ToolProduct,
+        on_delete=models.PROTECT,
+        related_name="access_accounts",
+    )
+    username = models.CharField(max_length=254)
+    encrypted_password = models.TextField(editable=False)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.AVAILABLE)
+    rental = models.OneToOneField(
+        "Rental",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="access_account",
+    )
+    expires_at = models.DateField(null=True, blank=True)
+    expires_at_exact = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("tool", "id")
+        constraints = [
+            models.UniqueConstraint(fields=("tool", "username"), name="unique_tool_access_login"),
+        ]
+
+    def __str__(self):
+        return f"{self.tool.name}: {self.username} ({self.get_status_display()})"
+
+    def set_access_password(self, password):
+        self.encrypted_password = encrypt_secret(password)
+
+    def get_access_password(self):
+        return decrypt_secret(self.encrypted_password)
+
+
+class Rental(models.Model):
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        COMPLETED = "completed", "Completed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    class ProcessStatus(models.TextChoices):
+        PENDING = "pending", "In progress"
+        SUCCESS = "success", "Success"
+        FAILED = "failed", "Failed"
+        REJECTED = "rejected", "Rejected"
+        CANCELLED = "cancelled", "Cancelled"
+
+    client = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="rentals",
+    )
+    tool = models.ForeignKey(
+        ToolProduct,
+        on_delete=models.PROTECT,
+        related_name="rentals",
+        null=True,
+        blank=True,
+    )
+    title = models.CharField(max_length=160)
+    item_name = models.CharField(max_length=160)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    starts_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    total_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
+    process_status = models.CharField(
+        max_length=10,
+        choices=ProcessStatus.choices,
+        default=ProcessStatus.SUCCESS,
+    )
+    process_message = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        return f"{self.title} - {self.client.username}"
+
+    @property
+    def is_current(self):
+        if self.status != self.Status.ACTIVE:
+            return False
+        if self.expires_at:
+            return self.expires_at > timezone.now()
+        return self.end_date >= timezone.localdate()

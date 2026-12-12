@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}Exchange rates — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell admin-shell tool-marketplace-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'admin_dashboard' %}">
+            <span class="brand-mark">G</span><span>GSMDANTECH</span>
+        </a>
+        <nav class="side-nav" aria-label="Administration navigation">
+            <a href="{% url 'admin_dashboard' %}"><span>⌂</span> Overview</a>
+            <a href="{% url 'tool_product_manager' %}"><span>＋</span> Manage tools</a>
+            <a href="{% url 'reseller_price_manager' %}"><span>◇</span> Reseller prices</a>
+            <a class="active" href="{% url 'exchange_rate_manager' %}"><span>↔</span> Exchange rates</a>
+        </nav>
+        <div class="sidebar-bottom">
+            <a href="{% url 'dashboard' %}"><span>◫</span> Client view</a>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit"><span>↪</span> Sign out</button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation">☰</button>
+            <div><p>Administration</p><h1>Exchange rates</h1></div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+
+        {% if messages %}
+            {% for message in messages %}<div class="admin-alert {{ message.tags }}">{{ message }}</div>{% endfor %}
+        {% endif %}
+
+        <section class="panel tool-manager-add">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">USDT base rate</span><h2>Set exchange rate</h2></div>
+            </div>
+            <form method="post" class="tool-product-form">
+                {% csrf_token %}
+                {% if form.non_field_errors %}<div class="form-alert">{{ form.non_field_errors }}</div>{% endif %}
+                <div class="tool-product-fields">
+                    {% for field in form %}
+                        <div class="tool-product-field">
+                            {{ field.label_tag }}{{ field }}{{ field.errors }}
+                        </div>
+                    {% endfor %}
+                </div>
+                <div class="tool-product-form-actions">
+                    <button class="button button-small" type="submit">Save rate</button>
+                </div>
+                <p class="demo-note">Enter how many units of the selected currency equal 1 USDT. This rate controls reseller price displays and the matching deposit provider conversion. USDT remains the accounting currency.</p>
+            </form>
+        </section>
+
+        <section class="panel transactions-panel">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Current rates</span><h2>Configured exchange rates</h2></div>
+            </div>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead><tr><th>Currency</th><th>Rate</th><th>Last updated</th></tr></thead>
+                    <tbody>
+                        <tr><td>USDT</td><td>1 USDT = 1.000000 USDT</td><td>Base currency</td></tr>
+                        {% if effective_kes_rate %}
+                            <tr><td>KES</td><td>1 USDT = {{ effective_kes_rate|floatformat:6 }} KES</td><td>Environment fallback</td></tr>
+                        {% endif %}
+                        {% for rate in rates %}
+                            <tr>
+                                <td>{{ rate.get_currency_display }}</td>
+                                <td>1 USDT = {{ rate.units_per_usdt|floatformat:6 }} {{ rate.currency }}</td>
+                                <td>{{ rate.updated_at|date:"M d, Y H:i" }}</td>
+                            </tr>
+                        {% empty %}
+                            {% if not effective_kes_rate %}
+                                <tr><td colspan="3">No currency rates configured yet.</td></tr>
+                            {% endif %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}

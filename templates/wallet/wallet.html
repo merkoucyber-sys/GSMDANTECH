@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+
+{% block title %}Wallet — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell tool-marketplace-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">G</span><span>GSMDANTECH</span></a>
+        <nav class="side-nav">
+            <a href="{% url 'dashboard' %}"><span>⌂</span> Overview</a>
+            <a class="active" href="{% url 'wallet' %}"><span>◇</span> Wallet</a>
+            <a href="{% url 'rental_history' %}"><span>▦</span> Rentals</a>
+            <a href="{% url 'account' %}"><span>◎</span> Account</a>
+        </nav>
+        <div class="sidebar-bottom">
+            <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit"><span>↪</span> Sign out</button></form>
+        </div>
+    </aside>
+    <main class="dashboard-main">
+        <header class="dashboard-header wallet-page-header">
+            <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation">☰</button>
+            <div><p>Payments</p><h1>My wallet</h1></div>
+            <div class="wallet-header-balance" aria-label="Available wallet balance">
+                <span>Available balance</span>
+                <strong>{{ display_balance|floatformat:2 }} <small>{{ display_currency }}</small></strong>
+                {% if display_currency != "USDT" %}
+                    <small class="wallet-ledger-balance">Ledger: {{ wallet.balance|floatformat:2 }} USDT</small>
+                {% endif %}
+            </div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+
+        {% if messages %}
+            {% for message in messages %}<div class="admin-alert {{ message.tags }}">{{ message }}</div>{% endfor %}
+        {% endif %}
+
+        <section class="wallet-grid">
+            <article class="panel add-funds-card">
+                <div class="panel-heading"><div><span class="panel-kicker">Deposit</span><h2>Add funds</h2></div></div>
+                <form method="post" action="{% url 'add_funds' %}">
+                    {% csrf_token %}
+                    <label for="{{ form.amount.id_for_label }}">Amount (USDT)</label>
+                    <div class="amount-field"><span>USDT</span>{{ form.amount }}</div>
+                    {{ form.amount.errors }}
+                    <div class="exchange-rate-preview" data-deposit-conversion hidden aria-live="polite">
+                        <span class="exchange-rate-label">Exchange rate</span>
+                        <strong data-rate-preview></strong>
+                        <span class="exchange-charge-preview" data-charge-preview></span>
+                        {% for item in display_rates %}
+                            <span hidden data-currency="{{ item.currency }}" data-rate="{{ item.rate }}"></span>
+                        {% endfor %}
+                    </div>
+                    <fieldset class="payment-method-field">
+                        <legend>Choose payment method</legend>
+                        <div class="payment-method-grid">
+                            {% for choice in form.provider %}
+                                <label class="payment-option">
+                                    {{ choice.tag }}
+                                    <span class="payment-option-content">
+                                        <span class="payment-brand-icon payment-brand-{{ choice.choice_value }}" aria-hidden="true">
+                                            {% if choice.choice_value == 'binance_pay' %}B
+                                            {% elif choice.choice_value == 'mpesa_stk' or choice.choice_value == 'mpesa_paybill' %}M
+                                            {% elif choice.choice_value == 'flutterwave_card' %}V
+                                            {% else %}P{% endif %}
+                                        </span>
+                                        <span class="payment-option-copy">
+                                            <strong>{{ choice.choice_label }}</strong>
+                                            <small>
+                                                {% if choice.choice_value == 'binance_pay' %}Scan a QR code and confirm automatically
+                                                {% elif choice.choice_value == 'mpesa_stk' %}Approve the secure prompt on your phone
+                                                {% elif choice.choice_value == 'mpesa_paybill' %}Pay by Paybill using your unique reference
+                                                {% elif choice.choice_value == 'flutterwave_card' %}Pay securely by Visa or card
+                                                {% else %}Pay through your PayPal account{% endif %}
+                                            </small>
+                                        </span>
+                                        <span class="payment-option-check" aria-hidden="true"></span>
+                                    </span>
+                                </label>
+                            {% endfor %}
+                            <div class="payment-option payment-option-disabled" aria-disabled="true">
+                                <span class="payment-option-content">
+                                    <span class="payment-brand-icon payment-brand-trc20" aria-hidden="true">T</span>
+                                    <span class="payment-option-copy">
+                                        <strong>USDT TRC20</strong>
+                                        <small>Coming soon — awaiting deposit address and verification setup</small>
+                                    </span>
+                                    <span class="coming-soon-badge">Soon</span>
+                                </span>
+                            </div>
+                        </div>
+                        {{ form.provider.errors }}
+                    </fieldset>
+                    <div class="mpesa-phone-field" data-mpesa-phone-field hidden>
+                        <label for="{{ form.phone_number.id_for_label }}">M-Pesa number <span>(STK Push only)</span></label>
+                        {{ form.phone_number }}
+                        {{ form.phone_number.errors }}
+                    </div>
+                    <p class="demo-note">Deposits are credited in USDT. Choose a payment method to see its current exchange rate and estimated charge.</p>
+                    <button type="submit" class="button">Add funds</button>
+                </form>
+            </article>
+        </section>
+
+        <section class="panel transactions-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">Provider confirmations</span><h2>Recent deposits</h2></div></div>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead><tr><th>Method / reference</th><th>Status</th><th>Wallet credit</th><th>Charge / rate at deposit</th><th>Payment instructions</th></tr></thead>
+                    <tbody>
+                        {% for payment in payments %}
+                        <tr>
+                            <td>
+                                <strong>{{ payment.get_provider_display }}</strong>
+                                <small class="table-reference">{{ payment.account_reference }}</small>
+                            </td>
+                            <td><span class="status-badge {% if payment.status == 'completed' %}process-success{% elif payment.status == 'failed' %}process-failed{% else %}process-pending{% endif %}">{{ payment.get_status_display }}</span></td>
+                            <td>{{ payment.amount }} USDT</td>
+                            <td>{{ payment.charge_amount|floatformat:2 }} {{ payment.charge_currency }}
+                                {% if payment.exchange_rate %}<small>1 USDT = {{ payment.exchange_rate|floatformat:6 }} {{ payment.charge_currency }}</small>{% endif %}
+                            </td>
+                            <td>
+                                {% if payment.provider == 'mpesa_paybill' and payment.status == 'pending' %}
+                                    Paybill <strong>{{ mpesa_shortcode }}</strong><br>
+                                    Account <strong>{{ payment.account_reference }}</strong><br>
+                                    Amount <strong>KES {{ payment.charge_amount|floatformat:0 }}</strong>
+                                {% elif payment.provider == 'mpesa_stk' and payment.status == 'pending' %}
+                                    Approve the STK prompt on {{ payment.phone_number }}.
+                                {% elif payment.provider == 'binance_pay' and payment.status == 'pending' %}
+                                    <a class="action-button" href="{% url 'payment_detail' payment.reference %}">Open QR checkout</a>
+                                {% elif payment.status == 'pending' %}
+                                    Waiting for the provider's confirmation.
+                                {% else %}
+                                    {{ payment.provider_transaction_id|default:"—" }}
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5">No deposit attempts yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel transactions-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">Latest</span><h2>Transactions</h2></div></div>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead><tr><th>Description</th><th>Type</th><th>Date</th><th>Status</th><th>Amount</th></tr></thead>
+                    <tbody>
+                        {% for item in transactions %}
+                        <tr>
+                            <td><div><strong>{{ item.description }}</strong><small class="table-reference">{{ item.reference }}</small></div></td>
+                            <td>{{ item.get_transaction_type_display }}</td>
+                            <td>{{ item.created_at|date:"M d, Y" }}</td>
+                            <td><span class="status-badge {% if item.status == 'failed' %}process-failed{% elif item.status == 'pending' %}process-rejected{% else %}process-success{% endif %}">{{ item.get_status_display }}</span></td>
+                            <td>
+                                <strong>
+                                    {% if item.status == 'failed' %}
+                                        {{ item.amount }} USDT (not charged)
+                                    {% elif item.transaction_type == 'deposit' or item.transaction_type == 'refund' or item.transaction_type == 'sale_income' %}
+                                        +{{ item.amount }} USDT
+                                    {% else %}
+                                        -{{ item.amount }} USDT
+                                    {% endif %}
+                                </strong>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5">No transactions yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}

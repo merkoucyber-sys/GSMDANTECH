@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block title %}Account — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell tool-marketplace-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">G</span><span>GSMDANTECH</span></a>
+        <nav class="side-nav">
+            <a href="{% if request.user.is_staff %}{% url 'admin_dashboard' %}{% else %}{% url 'dashboard' %}{% endif %}"><span>⌂</span> Overview</a>
+            <a href="{% url 'wallet' %}"><span>◇</span> Wallet</a>
+            <a href="{% url 'rental_history' %}"><span>▦</span> Rentals</a>
+            <a class="active" href="{% url 'account' %}"><span>◎</span> Account</a>
+        </nav>
+        <div class="sidebar-bottom">
+            <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit"><span>↪</span> Sign out</button></form>
+        </div>
+    </aside>
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation">☰</button>
+            <div><p>Profile</p><h1>Account details</h1></div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+
+        {% if messages %}
+            {% for message in messages %}<div class="admin-alert {{ message.tags }}">{{ message }}</div>{% endfor %}
+        {% endif %}
+
+        <section class="panel account-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">Personal information</span><h2>Profile</h2></div></div>
+            <form method="post" class="account-form">
+                {% csrf_token %}
+                <div class="field-grid">
+                    <div><label for="{{ form.first_name.id_for_label }}">First name</label>{{ form.first_name }}{{ form.first_name.errors }}</div>
+                    <div><label for="{{ form.last_name.id_for_label }}">Last name</label>{{ form.last_name }}{{ form.last_name.errors }}</div>
+                </div>
+                <div class="field-grid">
+                    <div><label for="{{ form.email.id_for_label }}">Email</label>{{ form.email }}{{ form.email.errors }}</div>
+                    <div><label for="{{ form.phone_number.id_for_label }}">Phone number</label>{{ form.phone_number }}{{ form.phone_number.errors }}</div>
+                </div>
+                {% if form.display_currency %}
+                    <div class="field-grid">
+                        <div>
+                            <label for="{{ form.display_currency.id_for_label }}">{{ form.display_currency.label }}</label>
+                            {{ form.display_currency }}{{ form.display_currency.errors }}
+                            <small>{{ form.display_currency.help_text }}</small>
+                        </div>
+                    </div>
+                {% endif %}
+                <button type="submit" class="button">Save changes</button>
+            </form>
+        </section>
+    </main>
+</div>
+{% endblock %}

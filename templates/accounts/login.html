@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Sign in — GSMDANTECH{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+
+{% block content %}
+<main class="auth-layout">
+    <section class="auth-panel">
+        <a class="brand" href="{% url 'home' %}">
+            <span class="brand-mark">G</span><span>GSMDANTECH</span>
+        </a>
+        <div class="auth-form-wrap">
+            <span class="eyebrow"><span></span> Welcome back</span>
+            <h1>Sign in to your account</h1>
+            <p class="auth-subtitle">Continue where you left off.</p>
+
+            {% if form.non_field_errors %}
+                <div class="form-alert">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <form method="post" novalidate>
+                {% csrf_token %}
+                {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+                <label for="id_username">Email or username</label>
+                <input type="text" name="username" id="id_username" value="{{ form.username.value|default:'' }}" placeholder="you@example.com" autocomplete="username" required>
+
+                <div class="label-row">
+                    <label for="id_password">Password</label>
+                    <a href="#">Forgot password?</a>
+                </div>
+                <div class="password-field">
+                    <input type="password" name="password" id="id_password" placeholder="Enter your password" autocomplete="current-password" required>
+                    <button type="button" class="password-toggle" aria-label="Show password">Show</button>
+                </div>
+
+                <button class="button auth-submit" type="submit">Sign in <span aria-hidden="true">→</span></button>
+            </form>
+            <p class="auth-switch">New to GSMDANTECH? <a href="{% url 'register' %}">Create an account</a></p>
+        </div>
+    </section>
+    <aside class="auth-art">
+        <div class="auth-art-copy">
+            <span class="quote-mark">◇</span>
+            <blockquote>One account for your tool catalog, reseller pricing, and USDT wallet.</blockquote>
+            <p><strong>GSMDANTECH</strong><br>Repair tool marketplace</p>
+        </div>
+        <div class="auth-orb"></div>
+    </aside>
+</main>
+{% endblock %}

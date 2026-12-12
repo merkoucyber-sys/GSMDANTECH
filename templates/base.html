@@ -1,0 +1,28 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f4f7ff">
+    <title>{% block title %}GSMDANTECH{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+    {% block content %}{% endblock %}
+    <footer class="site-footer">
+        <a class="brand" href="{% url 'home' %}" aria-label="GSMDANTECH home">
+            <span class="brand-mark">G</span><span>GSMDANTECH</span>
+        </a>
+        <div class="footer-contact">
+            <a href="mailto:info@merkoudaniel@gmail.com">info@merkoudaniel@gmail.com</a>
+            <a href="https://wa.me/254700269517" target="_blank" rel="noopener noreferrer">WhatsApp: +254 700 269 517</a>
+        </div>
+        <small>© 2026 @GsmDantech. All rights reserved.</small>
+    </footer>
+    <script src="{% static 'js/main.js' %}"></script>
+</body>
+</html>

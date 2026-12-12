@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}Rental history — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell tool-marketplace-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">G</span><span>GSMDANTECH</span></a>
+        <nav class="side-nav">
+            <a href="{% url 'dashboard' %}"><span>⌂</span> Overview</a>
+            <a href="{% url 'wallet' %}"><span>◇</span> Wallet</a>
+            <a class="active" href="{% url 'rental_history' %}"><span>▦</span> Rentals</a>
+            <a href="{% url 'account' %}"><span>◎</span> Account</a>
+        </nav>
+        <div class="sidebar-bottom">
+            <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit"><span>↪</span> Sign out</button></form>
+        </div>
+    </aside>
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation" aria-expanded="false">☰</button>
+            <div><p>Marketplace</p><h1>Order & activity history</h1></div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+        <section class="panel transactions-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">Your activity</span><h2>Products and services</h2></div><a href="{% url 'tool_catalog' %}">Browse tools</a></div>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead><tr><th>Order</th><th>Type</th><th>Account</th><th>Date</th><th>Status</th><th>Details</th><th>Amount</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {% for activity in activities %}
+                        <tr>
+                            <td><strong>{{ activity.title }}</strong></td>
+                            <td>{{ activity.kind }}</td>
+                            <td>{{ activity.account|default:"—" }}</td>
+                            <td>{{ activity.created_at|date:"M d, Y" }}</td>
+                            <td><span class="status-badge process-{{ activity.status }}">{{ activity.status_label }}</span></td>
+                            <td>{{ activity.details }}</td>
+                            <td><strong>{{ activity.amount }} USDT</strong></td>
+                            <td>
+                                {% if activity.rental and activity.rental.process_status == 'success' and activity.rental.is_current %}
+                                    <a class="action-button" href="{% url 'rental_access' activity.rental.id %}">View account</a>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="8">Your order and activity history will appear here.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <p class="demo-note">FlashX supplier orders are submitted through the configured reseller API. Pending orders remain visible until their activation status is confirmed.</p>
+    </main>
+</div>
+{% endblock %}

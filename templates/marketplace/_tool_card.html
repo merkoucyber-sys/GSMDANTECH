@@ -1,0 +1,55 @@
+<article id="tool-{{ tool.id }}" class="tool-card" data-tool-name="{{ tool.name|lower }}" data-tool-description="{{ tool.description|lower }}">
+    <div class="tool-card-top">
+        <span class="tool-icon" aria-hidden="true">
+            {% if tool.icon %}<img src="{{ tool.icon.url }}" alt="">{% else %}✳{% endif %}
+        </span>
+        {% if tool.is_rentable %}
+            {% if tool.available_account_count %}
+                <span class="tool-availability"><i></i>{{ tool.available_account_count }} account{% if tool.available_account_count != 1 %}s{% endif %} ready</span>
+            {% else %}
+                <span class="tool-availability tool-out-of-stock">Out of stock</span>
+            {% endif %}
+        {% endif %}
+    </div>
+    <h3>{{ tool.name }}</h3>
+    <p class="tool-category-label">{{ tool.category }}</p>
+    {% if tool.supplier %}<p class="tool-category-label">Supplier: {{ tool.supplier.name }}</p>{% endif %}
+    <p class="tool-description">{{ tool.description }}</p>
+    <div class="tool-prices">
+        {% if tool.is_rentable %}
+            <div><span>Rental</span><strong>{{ tool.display_rental_price|floatformat:2 }} {{ tool.display_currency }} <small>/ {{ tool.rental_duration_display }}</small></strong></div>
+        {% endif %}
+        {% if tool.supports_credits %}
+            <div><span>Credits</span><strong>{{ tool.display_credit_price|floatformat:2 }} {{ tool.display_currency }} <small>/ credit</small></strong></div>
+        {% endif %}
+    </div>
+    {% if tool.supports_credits %}<div class="owned-credits">{{ tool.credits_owned }} credits available</div>{% endif %}
+    <div class="tool-card-actions">
+        {% if tool.is_rentable %}
+            <form method="post" action="{% url 'rent_tool' tool.id %}" class="rental-form">
+                {% csrf_token %}
+                <span class="rental-total">Fixed rental: {{ tool.display_rental_price|floatformat:2 }} {{ tool.display_currency }} / {{ tool.rental_duration_display }}</span>
+                <input type="hidden" name="next" value="{{ next_url }}">
+                {% if tool.available_account_count %}
+                    <button type="submit" class="button">Rent for {{ tool.rental_duration_display }}</button>
+                {% else %}
+                    <button type="button" class="button" disabled>Out of stock</button>
+                {% endif %}
+            </form>
+        {% endif %}
+        {% if tool.supports_credits %}
+            <form method="post" action="{% url 'buy_credits' tool.id %}" class="credit-buy-form" data-credit-price="{{ tool.display_credit_price }}" data-currency="{{ tool.display_currency }}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next_url }}">
+                <label for="credit-{{ tool.id }}">Buy credits</label>
+                <label for="credit-email-{{ tool.id }}">Registered service email</label>
+                <input id="credit-email-{{ tool.id }}" class="credit-customer-email" type="email" name="customer_email" maxlength="254" autocomplete="email" required>
+                <div class="credit-buy-row">
+                    <input id="credit-{{ tool.id }}" type="number" name="quantity" value="1" min="1" max="1000" required>
+                    <button type="submit" class="button button-ghost">Buy</button>
+                </div>
+                <span class="credit-buy-total">Total: {{ tool.display_credit_price|floatformat:2 }} {{ tool.display_currency }}</span>
+            </form>
+        {% endif %}
+    </div>
+</article>

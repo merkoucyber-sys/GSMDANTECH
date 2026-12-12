@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Tool account access — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell tool-marketplace-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">G</span><span>GSMDANTECH</span></a>
+        <nav class="side-nav">
+            <a href="{% url 'dashboard' %}"><span>⌂</span> Overview</a>
+            <a href="{% url 'tool_catalog' %}"><span>▣</span> Repair tools</a>
+            <a href="{% url 'wallet' %}"><span>◇</span> Wallet</a>
+            <a class="active" href="{% url 'rental_history' %}"><span>▦</span> Rentals</a>
+            <a href="{% url 'account' %}"><span>◎</span> Account</a>
+        </nav>
+    </aside>
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <div><p>Active rental · expires {% if rental.expires_at %}{{ rental.expires_at|date:"M d, Y H:i" }}{% else %}{{ rental.end_date|date:"M d, Y" }}{% endif %}</p><h1>{{ rental.title }} access</h1></div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+        <section class="panel access-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">Assigned account</span><h2>Rental credentials</h2></div><span class="status-badge process-success">Active</span></div>
+            <div class="credential-fields">
+                <div><span>Username / email</span><code>{{ account_username }}</code></div>
+                <div><span>Password</span><code>{{ account_password }}</code></div>
+            </div>
+            <p class="demo-note">This account is assigned only to your active rental. Do not share it. Access ends at the expiry time shown above.</p>
+            <a class="button button-ghost" href="{% url 'rental_history' %}">Back to rental history</a>
+        </section>
+    </main>
+</div>
+{% endblock %}

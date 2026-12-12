@@ -1,0 +1,181 @@
+from django import forms
+from django.contrib.auth import get_user_model
+from urllib.parse import urlparse
+
+from .models import Supplier, SupplierOffer, ToolAccessAccount, ToolProduct
+
+User = get_user_model()
+
+
+class ToolProductForm(forms.ModelForm):
+    class Meta:
+        model = ToolProduct
+        fields = (
+            "name",
+            "category",
+            "description",
+            "icon",
+            "rental_price_per_day",
+            "rental_duration_value",
+            "rental_duration_unit",
+            "is_rentable",
+            "supports_credits",
+            "credit_price",
+            "supplier",
+            "supplier_product_code",
+            "supplier_cost",
+            "is_active",
+        )
+        labels = {
+            "rental_price_per_day": "Rental price for this saved duration (USDT)",
+            "rental_duration_value": "Rental duration",
+            "is_rentable": "Offer rentals",
+            "supports_credits": "Offer credits",
+        }
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "Tool name"}),
+            "category": forms.TextInput(attrs={"placeholder": "Category, e.g. Android tools"}),
+            "description": forms.TextInput(attrs={"placeholder": "Short description"}),
+            "rental_price_per_day": forms.NumberInput(attrs={"step": "0.01", "min": "0.01"}),
+            "rental_duration_value": forms.NumberInput(attrs={"min": "1"}),
+            "credit_price": forms.NumberInput(attrs={"step": "0.01", "min": "1.00"}),
+            "supplier_product_code": forms.TextInput(
+                attrs={"placeholder": "Supplier's product/service code"}
+            ),
+            "supplier_cost": forms.NumberInput(attrs={"step": "0.01", "min": "0"}),
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if not cleaned_data.get("is_rentable") and not cleaned_data.get("supports_credits"):
+            raise forms.ValidationError("Enable rentals, credits, or both for this tool.")
+        supplier = cleaned_data.get("supplier")
+        code = cleaned_data.get("supplier_product_code")
+        if (
+            supplier
+            and supplier.integration_type == Supplier.IntegrationType.REST
+            and not code
+        ):
+            self.add_error(
+                "supplier_product_code",
+                "Enter the supplier's product code for API fulfillment.",
+            )
+        return cleaned_data
+
+
+class ResellerPriceForm(forms.Form):
+    reseller = forms.ModelChoiceField(
+        queryset=User.objects.filter(role=User.Role.RESELLER, is_active=True),
+        empty_label="Choose a reseller",
+    )
+    product = forms.ModelChoiceField(
+        queryset=ToolProduct.objects.order_by("name"),
+        empty_label="Choose a product",
+    )
+    rental_price_per_day = forms.DecimalField(
+        min_value=0.01,
+        max_digits=8,
+        decimal_places=2,
+        label="Rental price for the saved duration (USDT)",
+        widget=forms.NumberInput(attrs={"step": "0.01", "min": "0.01"}),
+    )
+    credit_price = forms.DecimalField(
+        min_value=1.00,
+        max_digits=8,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={"step": "0.01", "min": "1.00"}),
+    )
+
+
+class SupplierForm(forms.ModelForm):
+    api_credentials = forms.CharField(
+        required=False,
+        label="API key / credentials (optional)",
+        widget=forms.PasswordInput(
+            render_value=False,
+            attrs={"autocomplete": "new-password"},
+        ),
+        help_text=(
+            "For FlashX, paste only the API key. Stored encrypted; leave blank when "
+            "editing to keep existing credentials."
+        ),
+    )
+
+    class Meta:
+        model = Supplier
+        fields = ("name", "integration_type", "api_base_url", "is_active")
+        widgets = {
+            "api_base_url": forms.URLInput(attrs={"placeholder": "https://api.example.com"}),
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get("integration_type") == Supplier.IntegrationType.REST:
+            base_url = cleaned_data.get("api_base_url")
+            if not base_url:
+                self.add_error("api_base_url", "Enter the REST supplier's API base URL.")
+            elif urlparse(base_url).scheme.lower() != "https":
+                self.add_error("api_base_url", "REST supplier URLs must use HTTPS.")
+        return cleaned_data
+
+    def save(self, commit=True):
+        supplier = super().save(commit=False)
+        credentials = self.cleaned_data.get("api_credentials")
+        if credentials:
+            supplier.set_api_credentials(credentials)
+        if commit:
+            supplier.save()
+        return supplier
+
+
+class SupplierOfferForm(forms.ModelForm):
+    class Meta:
+        model = SupplierOffer
+        fields = ("price", "is_active")
+        labels = {"price": "Customer price (USDT)"}
+        widgets = {
+            "price": forms.NumberInput(attrs={"step": "0.01", "min": "0.01"}),
+        }
+
+
+class CreditPurchaseForm(forms.Form):
+    customer_email = forms.EmailField(
+        max_length=254,
+        label="Registered service email",
+        help_text="Use the email registered with the service provider.",
+    )
+
+
+class ToolAccessAccountForm(forms.Form):
+    tool = forms.ModelChoiceField(
+        queryset=ToolProduct.objects.filter(is_active=True),
+        empty_label="Choose a tool",
+    )
+    username = forms.CharField(
+        max_length=254,
+        label="Login email or username",
+        widget=forms.TextInput(attrs={"autocomplete": "off"}),
+    )
+    password = forms.CharField(
+        max_length=1024,
+        widget=forms.PasswordInput,
+        strip=False,
+    )
+
+    def clean_username(self):
+        return self.cleaned_data["username"].strip()
+
+    def clean(self):
+        cleaned_data = super().clean()
+        tool = cleaned_data.get("tool")
+        username = cleaned_data.get("username")
+        if tool and username and ToolAccessAccount.objects.filter(
+            tool=tool,
+            username=username,
+        ).exists():
+            self.add_error(
+                "username",
+                "This login already exists for that tool. To change its password, use the "
+                "Password rotation section instead.",
+            )
+        return cleaned_data

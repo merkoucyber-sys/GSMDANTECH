@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+
+{% block title %}Admin dashboard — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell admin-shell tool-marketplace-shell">
+    <aside class="sidebar" id="dashboard-sidebar">
+        <a class="brand" href="{% url 'admin_dashboard' %}">
+            <span class="brand-mark">G</span><span>GSMDANTECH</span>
+        </a>
+        <nav class="side-nav" aria-label="Admin navigation">
+            <a class="active" href="{% url 'admin_dashboard' %}"><span>⌂</span> Overview</a>
+            <a href="{% url 'account' %}"><span>♙</span> Account</a>
+            {% if request.user.is_superuser %}
+                <a href="{% url 'wallet' %}"><span>◇</span> Sales wallet</a>
+            {% endif %}
+            <a href="{% url 'tool_product_manager' %}"><span>＋</span> Manage tools</a>
+            <a href="{% url 'tool_account_manager' %}"><span>▣</span> Tool accounts</a>
+            <a href="{% url 'reseller_price_manager' %}"><span>◇</span> Reseller prices</a>
+            <a href="{% url 'exchange_rate_manager' %}"><span>↔</span> Exchange rates</a>
+            {% if request.user.is_superuser %}<a href="{% url 'supplier_manager' %}"><span>▤</span> Suppliers</a>{% endif %}
+        </nav>
+        <div class="sidebar-bottom">
+            <a href="{% url 'dashboard' %}"><span>◫</span> Client view</a>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit"><span>↪</span> Sign out</button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation" aria-controls="dashboard-sidebar" aria-expanded="false">☰</button>
+            <div>
+                <p>Administration</p>
+                <h1>System overview</h1>
+            </div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+
+        {% if messages %}
+            {% for message in messages %}
+                <div class="admin-alert {{ message.tags }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+
+        <section class="metric-grid">
+            <article><div><span>Total clients</span><strong>{{ client_count }}</strong></div><p class="trend positive">Client accounts</p></article>
+            <article><div><span>Resellers</span><strong>{{ reseller_count }}</strong></div><p class="trend">Custom price lists</p></article>
+            <article><div><span>Active users</span><strong>{{ active_count }}</strong></div><p class="trend positive">Can sign in</p></article>
+            <article><div><span>Staff users</span><strong>{{ staff_count }}</strong></div><p class="trend">Access panel</p></article>
+        </section>
+
+        {% if platform_wallet %}
+            <section class="panel sales-wallet-panel">
+                <div>
+                    <span class="panel-kicker">Superuser sales wallet</span>
+                    <h2>{{ platform_wallet.balance }} {{ platform_wallet.currency }}</h2>
+                </div>
+                <a class="button button-small" href="{% url 'wallet' %}">View sales transactions</a>
+            </section>
+        {% endif %}
+
+        <section class="panel transactions-panel account-pool-panel">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Account pool</span><h2>{{ available_tool_accounts }} available · {{ assigned_tool_account_count }} rented · {{ rotation_count }} need rotation</h2></div>
+                <a href="{% url 'tool_account_manager' %}">Manage tool accounts</a>
+            </div>
+            {% if rotation_accounts %}
+                <div class="table-scroll">
+                    <table class="admin-table">
+                        <thead><tr><th>Tool</th><th>Account</th><th>Last renter</th><th>Expired</th><th>Status</th></tr></thead>
+                        <tbody>
+                            {% for account in rotation_accounts %}
+                            <tr>
+                                <td>{{ account.tool.name }}</td>
+                                <td>{{ account.username }}</td>
+                                <td>{% if account.rental %}{{ account.rental.client.email }}{% else %}—{% endif %}</td>
+                                <td>{% if account.expires_at_exact %}{{ account.expires_at_exact|date:"M d, Y H:i" }}{% else %}{{ account.expires_at|date:"M d, Y" }}{% endif %}</td>
+                                <td><span class="status-badge process-rejected">Change password</span></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <p class="demo-note">Change the password with the provider, then enter the new password in Tool accounts to release the login.</p>
+            {% else %}
+                <p class="pool-empty">No accounts are waiting for password rotation.</p>
+            {% endif %}
+        </section>
+
+        <section class="panel transactions-panel account-pool-panel">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Active assignments</span><h2>Accounts currently rented</h2></div>
+            </div>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead><tr><th>Tool</th><th>Assigned account</th><th>Renter email</th><th>Expires</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for account in assigned_tool_accounts %}
+                        <tr>
+                            <td>{{ account.tool.name }}</td>
+                            <td>{{ account.username }}</td>
+                            <td>{% if account.rental %}{{ account.rental.client.email }}{% else %}—{% endif %}</td>
+                            <td>{% if account.expires_at_exact %}{{ account.expires_at_exact|date:"M d, Y H:i" }}{% else %}{{ account.expires_at|date:"M d, Y" }}{% endif %}</td>
+                            <td><span class="status-badge process-success">Rented</span></td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5">No tool accounts are currently rented.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel transactions-panel account-pool-panel">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Fulfillment</span><h2>Paid rentals without an assigned account</h2></div>
+            </div>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead><tr><th>Tool</th><th>Renter email</th><th>Rental date</th><th>Expires</th><th>Result</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {% for rental in unassigned_paid_rentals %}
+                        <tr>
+                            <td>{{ rental.title }}</td>
+                            <td>{{ rental.client.email }}</td>
+                            <td>{{ rental.created_at|date:"M d, Y" }}</td>
+                            <td>{% if rental.expires_at %}{{ rental.expires_at|date:"M d, Y H:i" }}{% else %}{{ rental.end_date|date:"M d, Y" }}{% endif %}</td>
+                            <td><span class="status-badge process-rejected">Needs account</span></td>
+                            <td><a class="action-button" href="{% url 'tool_account_manager' %}#assignments">Assign account</a></td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6">All current successful rentals have accounts assigned.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel admin-users-panel">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Access control</span><h2>User accounts</h2></div>
+                <span class="inactive-badge">{{ inactive_count }} inactive</span>
+            </div>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead>
+                        <tr><th>User</th><th>Role</th><th>Status</th><th>Registered</th><th>Actions</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for user in users %}
+                        <tr>
+                            <td>
+                                <div class="table-user">
+                                    <span class="table-avatar">{{ user.username|first|upper }}</span>
+                                    <div><strong>{{ user.username }}</strong><small>{{ user.email }}</small></div>
+                                </div>
+                            </td>
+                            <td><span class="role-badge role-{{ user.role }}">{{ user.get_role_display }}</span></td>
+                            <td>
+                                {% if user.is_active %}
+                                    <span class="status-badge status-active">Active</span>
+                                {% else %}
+                                    <span class="status-badge status-inactive">Inactive</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ user.date_registered|date:"M d, Y" }}</td>
+                            <td>
+                                {% if user != request.user %}
+                                    <div class="admin-actions">
+                                        {% if user.is_active %}
+                                            <form method="post">{% csrf_token %}<input type="hidden" name="user_id" value="{{ user.pk }}"><input type="hidden" name="action" value="deactivate"><button type="submit" class="action-button danger">Deactivate</button></form>
+                                        {% else %}
+                                            <form method="post">{% csrf_token %}<input type="hidden" name="user_id" value="{{ user.pk }}"><input type="hidden" name="action" value="activate"><button type="submit" class="action-button">Activate</button></form>
+                                        {% endif %}
+                                        {% if request.user.is_superuser %}
+                                            {% if user.is_staff %}
+                                                <form method="post">{% csrf_token %}<input type="hidden" name="user_id" value="{{ user.pk }}"><input type="hidden" name="action" value="make_client"><button type="submit" class="action-button">Make client</button></form>
+                                            {% else %}
+                                                <form method="post">{% csrf_token %}<input type="hidden" name="user_id" value="{{ user.pk }}"><input type="hidden" name="action" value="make_admin"><button type="submit" class="action-button">Make admin</button></form>
+                                            {% endif %}
+                                        {% endif %}
+                                    </div>
+                                {% else %}
+                                    <span class="current-user">Current account</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5">No users have registered yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}

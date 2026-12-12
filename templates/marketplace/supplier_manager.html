@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block title %}Suppliers — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell admin-shell tool-marketplace-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'admin_dashboard' %}">
+            <span class="brand-mark">G</span><span>GSMDANTECH</span>
+        </a>
+        <nav class="side-nav" aria-label="Administration navigation">
+            <a href="{% url 'admin_dashboard' %}"><span>⌂</span> Overview</a>
+            <a href="{% url 'tool_product_manager' %}"><span>＋</span> Manage tools</a>
+            <a class="active" href="{% url 'supplier_manager' %}"><span>▣</span> Suppliers</a>
+            <a href="{% url 'reseller_price_manager' %}"><span>◇</span> Reseller prices</a>
+        </nav>
+        <div class="sidebar-bottom">
+            <a href="{% url 'dashboard' %}"><span>◫</span> Client view</a>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit"><span>↪</span> Sign out</button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation">☰</button>
+            <div><p>Administration</p><h1>Suppliers</h1></div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+
+        {% if messages %}
+            {% for message in messages %}<div class="admin-alert {{ message.tags }}">{{ message }}</div>{% endfor %}
+        {% endif %}
+
+        <section class="panel tool-manager-add">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Supplier catalog</span><h2>{% if editing_supplier %}Edit {{ editing_supplier.name }}{% else %}Add a supplier{% endif %}</h2></div>
+            </div>
+            <form method="post" class="tool-product-form">
+                {% csrf_token %}
+                {% if form.non_field_errors %}<div class="form-alert">{{ form.non_field_errors }}</div>{% endif %}
+                <div class="tool-product-fields">
+                    {% for field in form %}
+                        <div class="tool-product-field">
+                            {{ field.label_tag }}{{ field }}
+                            {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+                            {{ field.errors }}
+                        </div>
+                    {% endfor %}
+                </div>
+                <div class="tool-product-form-actions">
+                    <button class="button button-small" type="submit">{% if editing_supplier %}Save supplier{% else %}Add supplier{% endif %}</button>
+                    {% if editing_supplier %}<a class="action-button" href="{% url 'supplier_manager' %}">Cancel</a>{% endif %}
+                </div>
+                <p class="demo-note">For FlashX, use https://api.flashxpro.com/api/v1 as the API URL. Save the API key, then use Test connection to check balance and catalog. Customer checkout submits orders to /orders.</p>
+            </form>
+        </section>
+
+        <section class="panel transactions-panel">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Configured suppliers</span><h2>Supplier list</h2></div>
+            </div>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead><tr><th>Supplier</th><th>Type</th><th>API URL</th><th>Products mapped</th><th>Credentials</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {% for supplier in suppliers %}
+                            <tr>
+                                <td>{{ supplier.name }}</td>
+                                <td>{{ supplier.get_integration_type_display }}</td>
+                                <td>{{ supplier.api_base_url|default:"—" }}</td>
+                                <td>{{ supplier.products.count }}</td>
+                                <td>{% if supplier.has_api_credentials %}Encrypted and stored{% else %}Not set{% endif %}</td>
+                                <td class="table-actions">
+                                    <a class="action-button" href="{% url 'edit_supplier' supplier.id %}">Edit</a>
+                                    {% if supplier.integration_type == "rest" %}
+                                        <form method="post" action="{% url 'test_supplier_connection' supplier.id %}">
+                                            {% csrf_token %}
+                                            <button class="action-button" type="submit">Test connection</button>
+                                        </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="6">No suppliers have been configured.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}

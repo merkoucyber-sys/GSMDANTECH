@@ -1,0 +1,4 @@
+Django>=6.1,<6.2
+cryptography>=44,<47
+Pillow>=11,<13
+python-dotenv>=1.0,<2

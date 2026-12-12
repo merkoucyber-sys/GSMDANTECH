@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+
+{% block title %}Reseller prices — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell admin-shell tool-marketplace-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'admin_dashboard' %}">
+            <span class="brand-mark">G</span><span>GSMDANTECH</span>
+        </a>
+        <nav class="side-nav" aria-label="Staff navigation">
+            <a href="{% url 'admin_dashboard' %}"><span>⌂</span> Overview</a>
+            <a href="{% url 'tool_product_manager' %}"><span>＋</span> Manage tools</a>
+            <a class="active" href="{% url 'reseller_price_manager' %}"><span>◇</span> Reseller prices</a>
+            <a href="{% url 'exchange_rate_manager' %}"><span>↔</span> Exchange rates</a>
+            <a href="{% url 'tool_account_manager' %}"><span>▣</span> Tool accounts</a>
+        </nav>
+        <div class="sidebar-bottom">
+            <a href="{% url 'dashboard' %}"><span>◫</span> Client view</a>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit"><span>↪</span> Sign out</button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation">☰</button>
+            <div><p>Administration</p><h1>Reseller price lists</h1></div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+
+        {% if messages %}
+            {% for message in messages %}<div class="admin-alert {{ message.tags }}">{{ message }}</div>{% endfor %}
+        {% endif %}
+
+        <section class="panel tool-manager-add">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">USDT pricing</span><h2>Set reseller prices</h2></div>
+            </div>
+            <form method="post" class="tool-product-form">
+                {% csrf_token %}
+                {% if form.non_field_errors %}<div class="form-alert">{{ form.non_field_errors }}</div>{% endif %}
+                <div class="tool-product-fields">
+                    {% for field in form %}
+                        <div class="tool-product-field">
+                            {{ field.label_tag }}{{ field }}{{ field.errors }}
+                        </div>
+                    {% endfor %}
+                </div>
+                <div class="tool-product-form-actions">
+                    <button class="button button-small" type="submit">Save price list</button>
+                </div>
+                <p class="demo-note">A reseller's assigned prices apply to their catalog and wallet charges. Products without an override use the standard catalog price.</p>
+            </form>
+        </section>
+
+        <section class="panel transactions-panel">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Custom pricing</span><h2>Current reseller prices</h2></div>
+            </div>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead><tr><th>Reseller</th><th>Product</th><th>Rental / saved duration</th><th>Credit</th><th>Updated</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {% for price in prices %}
+                            <tr>
+                                <td>{{ price.reseller.username }}</td>
+                                <td>{{ price.product.name }}</td>
+                                <td>{{ price.rental_price_per_day|floatformat:2 }} USDT</td>
+                                <td>{{ price.credit_price|floatformat:2 }} USDT</td>
+                                <td>{{ price.updated_at|date:"M d, Y" }}</td>
+                                <td>
+                                    <form method="post" action="{% url 'delete_reseller_price' price.id %}">
+                                        {% csrf_token %}
+                                        <button class="action-button danger" type="submit">Remove</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="6">No reseller-specific prices have been set.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}

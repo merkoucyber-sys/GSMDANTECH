@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}Complete deposit — GSMDANTECH{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+
+{% block content %}
+<main class="auth-layout">
+    <section class="auth-panel">
+        <a class="brand" href="{% url 'wallet' %}">
+            <span class="brand-mark">G</span><span>GSMDANTECH</span>
+        </a>
+        <div class="auth-form-wrap payment-form-wrap">
+            <span class="eyebrow"><span></span> {{ payment.get_provider_display }}</span>
+            <h1>Complete your deposit</h1>
+            {% if messages %}
+                {% for message in messages %}<div class="admin-alert {{ message.tags }}">{{ message }}</div>{% endfor %}
+            {% endif %}
+            <div class="payment-summary">
+                <p>Wallet credit <strong>{{ payment.amount|floatformat:2 }} USDT</strong></p>
+                <p>Pay exactly <strong>{{ payment.charge_amount|floatformat:2 }} {{ payment.charge_currency }}</strong></p>
+                <p>System-generated payment ID <strong>{{ payment.account_reference }}</strong></p>
+                <p>Status <strong
+                    aria-live="polite"
+                    data-payment-status
+                    data-initial-status="{{ payment.status }}"
+                    data-status-url="{% url 'payment_status' payment.reference %}"
+                    data-success-url="{% url 'payment_return' payment.reference %}"
+                    data-provider="{{ payment.provider }}"
+                >{% if payment.status == 'completed' %}Payment received{% elif payment.status == 'failed' %}Payment failed{% else %}Waiting for payment{% endif %}</strong></p>
+            </div>
+            {% if payment.provider == 'binance_pay' %}
+                <p class="payment-reference-note">
+                    This unique ID is attached to your Binance Pay order for automatic matching.
+                    You do not need to enter a separate payee note.
+                </p>
+            {% endif %}
+            {% if payment.status == 'pending' %}
+                {% if payment.provider == 'binance_pay' and payment.qr_code_url %}
+                    <div class="payment-qr">
+                        <img src="{{ payment.qr_code_url }}" alt="Scan this QR code with Binance Pay">
+                    </div>
+                {% endif %}
+                <p class="demo-note" data-payment-message aria-live="polite">
+                    {% if payment.provider == 'paypal' %}
+                        PayPal is confirming your payment. Keep this page open; your wallet will update automatically when confirmation arrives.
+                    {% else %}
+                        Complete the payment in Binance Pay or scan the QR code. Keep this page open while we wait for confirmation.
+                    {% endif %}
+                </p>
+                {% if payment.provider == 'binance_pay' %}
+                    <div class="payment-actions">
+                        {% if payment.checkout_url %}
+                            <a class="button" href="{{ payment.checkout_url }}" target="_blank" rel="noopener noreferrer">Open Binance Pay</a>
+                        {% endif %}
+                        <form method="post" action="{% url 'verify_binance_payment' payment.reference %}">
+                            {% csrf_token %}
+                            <button class="button button-ghost" type="submit">Check payment now</button>
+                        </form>
+                    </div>
+                {% endif %}
+            {% elif payment.status == 'completed' %}
+                <p class="admin-alert success" data-payment-message aria-live="polite">Payment received. {{ payment.amount|floatformat:2 }} USDT has been added to your wallet. Returning you to your wallet shortly.</p>
+                <a class="button" href="{% url 'wallet' %}">Go to wallet now</a>
+            {% else %}
+                <p class="admin-alert error" data-payment-message>No wallet funds were added. Start a new deposit from your wallet.</p>
+                <a class="button" href="{% url 'wallet' %}">Return to wallet</a>
+            {% endif %}
+        </div>
+    </section>
+    <aside class="auth-art payment-art">
+        <div class="auth-art-copy">
+            <span class="quote-mark">◇</span>
+            <blockquote>Your wallet is credited only after the provider confirms the exact payment.</blockquote>
+            <p>Secure payment verification</p>
+        </div>
+        <div class="auth-orb"></div>
+    </aside>
+</main>
+{% endblock %}

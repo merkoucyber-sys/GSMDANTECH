@@ -1,0 +1,36 @@
+<article class="public-tool-card">
+    <div class="public-tool-card-top">
+        <span class="public-tool-icon" aria-hidden="true">
+            {% if tool.icon %}<img src="{{ tool.icon.url }}" alt="">{% else %}✳{% endif %}
+        </span>
+        {% if tool.is_rentable %}
+            {% if tool.available_account_count %}
+                <span class="public-tool-stock">{{ tool.available_account_count }} ready to rent</span>
+            {% else %}
+                <span class="public-tool-stock public-tool-out-of-stock">Out of stock</span>
+            {% endif %}
+        {% endif %}
+    </div>
+    <p class="public-tool-category">{{ tool.category }}</p>
+    <h3>{{ tool.name }}</h3>
+    {% if tool.supplier %}<p class="public-tool-category">Supplier: {{ tool.supplier.name }}</p>{% endif %}
+    <p class="public-tool-description">{{ tool.description }}</p>
+    <div class="public-tool-prices">
+        {% if tool.is_rentable %}
+            <div><span>Rental</span><strong>{{ tool.display_rental_price|floatformat:2 }} {{ tool.display_currency }} <small>/ {{ tool.rental_duration_display }}</small></strong></div>
+        {% endif %}
+        {% if tool.supports_credits %}
+            <div><span>Credits</span><strong>{{ tool.display_credit_price|floatformat:2 }} {{ tool.display_currency }} <small>/ credit</small></strong></div>
+        {% endif %}
+    </div>
+    {% if tool.is_rentable and tool.available_account_count %}
+        {% url 'tool_catalog' as catalog_url %}
+        <div class="public-tool-actions">
+            <a class="button button-small" href="{% url 'login' %}?next={{ catalog_url|urlencode }}%23tool-{{ tool.id }}">Rent for {{ tool.rental_duration_display }}</a>
+            <a class="public-tool-register" href="{% url 'register' %}?next={{ catalog_url|urlencode }}%23tool-{{ tool.id }}">Create account</a>
+        </div>
+    {% elif tool.is_rentable %}
+        <button class="button button-small public-tool-disabled" type="button" disabled>Currently unavailable</button>
+    {% endif %}
+    {% if tool.is_rentable %}<p class="public-tool-access-note">Rental term: {{ tool.rental_duration_display }}. An account is required to rent and access this tool.</p>{% endif %}
+</article>

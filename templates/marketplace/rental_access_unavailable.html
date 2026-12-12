@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Tool access unavailable — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell tool-marketplace-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">G</span><span>GSMDANTECH</span></a>
+        <nav class="side-nav">
+            <a href="{% url 'dashboard' %}"><span>⌂</span> Overview</a>
+            <a href="{% url 'tool_catalog' %}"><span>▣</span> Repair tools</a>
+            <a href="{% url 'wallet' %}"><span>◇</span> Wallet</a>
+            <a class="active" href="{% url 'rental_history' %}"><span>▦</span> Rentals</a>
+        </nav>
+    </aside>
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <div><p>{{ rental.title }}</p><h1>Tool access unavailable</h1></div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+        <section class="panel access-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">Rental #{{ rental.pk }}</span><h2>No login details to show</h2></div></div>
+            <p class="access-unavailable-message">{{ reason }}</p>
+            <p class="demo-note">This rental has not been charged again. Contact the administrator if you believe an account should be assigned.</p>
+            <a class="button button-ghost" href="{% url 'rental_history' %}">Back to rental history</a>
+        </section>
+    </main>
+</div>
+{% endblock %}

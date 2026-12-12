@@ -1,0 +1,220 @@
+from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django.contrib.auth import get_user_model
+from django.contrib import messages
+from django.shortcuts import redirect, render
+from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
+
+from .forms import AccountForm, EmailOrUsernameAuthenticationForm, RegistrationForm
+from marketplace.models import CreditBalance, Rental, ToolAccessAccount, ToolProduct
+from marketplace.services import (
+    expire_tool_accounts,
+    tool_catalog_for_user,
+    unexpired_rental_query,
+)
+from wallet.models import Wallet
+from wallet.currencies import convert_usdt
+
+
+def home(request):
+    if request.user.is_authenticated:
+        return redirect("admin_dashboard" if request.user.is_staff else "dashboard")
+    tools = [
+        tool
+        for tool in tool_catalog_for_user(request.user)
+        if tool.is_rentable
+    ]
+    tools_by_category = {}
+    for tool in tools:
+        tools_by_category.setdefault(tool.category, []).append(tool)
+    return render(request, "home.html", {
+        "tools": tools,
+        "tool_categories": [
+            {"name": category, "tools": tools_by_category[category]}
+            for category in sorted(tools_by_category, key=str.casefold)
+        ],
+    })
+
+
+def _safe_public_next_url(request):
+    next_url = request.POST.get("next") or request.GET.get("next", "")
+    if (
+        next_url
+        and not next_url.startswith("/admin-panel/")
+        and url_has_allowed_host_and_scheme(
+            next_url,
+            allowed_hosts={request.get_host()},
+            require_https=request.is_secure(),
+        )
+    ):
+        return next_url
+    return ""
+
+
+def register(request):
+    if request.user.is_authenticated:
+        next_url = _safe_public_next_url(request)
+        if next_url:
+            return redirect(next_url)
+        return redirect("admin_dashboard" if request.user.is_staff else "dashboard")
+
+    if request.method == "POST":
+        form = RegistrationForm(request.POST)
+        if form.is_valid():
+            user = form.save()
+            login(request, user)
+            next_url = _safe_public_next_url(request)
+            if next_url:
+                return redirect(next_url)
+            return redirect("dashboard")
+    else:
+        form = RegistrationForm()
+
+    return render(request, "accounts/register.html", {
+        "form": form,
+        "next_url": _safe_public_next_url(request),
+    })
+
+
+def login_view(request):
+    if request.user.is_authenticated:
+        return redirect("admin_dashboard" if request.user.is_staff else "dashboard")
+
+    form = EmailOrUsernameAuthenticationForm(request, data=request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        login(request, form.get_user())
+        next_url = _safe_public_next_url(request)
+        if form.get_user().is_staff:
+            if next_url.startswith("/admin-panel/"):
+                return redirect(next_url)
+            return redirect("admin_dashboard")
+        if next_url:
+            return redirect(next_url)
+        return redirect("dashboard")
+
+    return render(request, "accounts/login.html", {
+        "form": form,
+        "next_url": _safe_public_next_url(request),
+    })
+
+
+@login_required
+def dashboard(request):
+    if request.user.is_staff:
+        return redirect("admin_dashboard")
+
+    expire_tool_accounts()
+    tools = tool_catalog_for_user(request.user)
+    wallet = Wallet.objects.get_or_create(user=request.user)[0]
+    display_currency = (
+        request.user.display_currency
+        if request.user.role == "reseller"
+        else "USDT"
+    )
+    balances = {
+        balance.product_id: balance.balance
+        for balance in CreditBalance.objects.filter(user=request.user)
+    }
+
+    return render(request, "accounts/dashboard.html", {
+        "tools": tools,
+        "active_rentals": Rental.objects.filter(
+            client=request.user,
+            status=Rental.Status.ACTIVE,
+        ).filter(unexpired_rental_query()).count(),
+        "total_tool_credits": sum(balances.values()),
+        "wallet": wallet,
+        "display_currency": display_currency,
+        "display_wallet_balance": convert_usdt(wallet.balance, display_currency),
+        "recent_rentals": Rental.objects.filter(client=request.user).select_related("tool")[:3],
+        "today": timezone.localdate(),
+    })
+
+
+@user_passes_test(lambda user: user.is_active and user.is_staff, login_url="login")
+def admin_dashboard(request):
+    User = get_user_model()
+    expire_tool_accounts()
+
+    if request.method == "POST":
+        user_id = request.POST.get("user_id")
+        action = request.POST.get("action")
+        target = User.objects.filter(pk=user_id).first()
+
+        if target and target != request.user:
+            if action == "deactivate":
+                target.is_active = False
+                target.save(update_fields=["is_active"])
+                messages.success(request, f"{target.username} has been deactivated.")
+            elif action == "activate":
+                target.is_active = True
+                target.save(update_fields=["is_active"])
+                messages.success(request, f"{target.username} has been activated.")
+            elif action == "make_admin" and request.user.is_superuser:
+                target.role = User.Role.ADMIN
+                target.is_staff = True
+                target.save(update_fields=["role", "is_staff"])
+                messages.success(request, f"{target.username} is now an administrator.")
+            elif action == "make_client" and request.user.is_superuser:
+                target.role = User.Role.CLIENT
+                target.is_staff = False
+                target.save(update_fields=["role", "is_staff"])
+                messages.success(request, f"{target.username} is now a client.")
+        else:
+            messages.error(request, "That account cannot be changed.")
+
+        return redirect("admin_dashboard")
+
+    users = User.objects.order_by("-date_joined")
+    context = {
+        "users": users,
+        "client_count": users.filter(role=User.Role.CLIENT).count(),
+        "reseller_count": users.filter(role=User.Role.RESELLER).count(),
+        "staff_count": users.filter(is_staff=True).count(),
+        "active_count": users.filter(is_active=True).count(),
+        "inactive_count": users.filter(is_active=False).count(),
+        "available_tool_accounts": ToolAccessAccount.objects.filter(
+            status=ToolAccessAccount.Status.AVAILABLE,
+        ).count(),
+        "assigned_tool_account_count": ToolAccessAccount.objects.filter(
+            status=ToolAccessAccount.Status.ASSIGNED,
+        ).count(),
+        "assigned_tool_accounts": ToolAccessAccount.objects.filter(
+            status=ToolAccessAccount.Status.ASSIGNED,
+        ).select_related("tool", "rental__client").order_by("expires_at")[:20],
+        "unassigned_paid_rentals": Rental.objects.filter(
+            status=Rental.Status.ACTIVE,
+            process_status=Rental.ProcessStatus.SUCCESS,
+            access_account__isnull=True,
+        ).filter(unexpired_rental_query()).select_related(
+            "tool",
+            "client",
+        ).order_by("created_at")[:20],
+        "rotation_accounts": ToolAccessAccount.objects.filter(
+            status=ToolAccessAccount.Status.ROTATION_REQUIRED,
+        ).select_related("tool", "rental__client")[:20],
+        "rotation_count": ToolAccessAccount.objects.filter(
+            status=ToolAccessAccount.Status.ROTATION_REQUIRED,
+        ).count(),
+        "platform_wallet": (
+            Wallet.objects.get_or_create(user=request.user)[0]
+            if request.user.is_superuser
+            else None
+        ),
+    }
+    return render(request, "accounts/admin_dashboard.html", context)
+
+
+@login_required
+def account(request):
+    if request.method == "POST":
+        form = AccountForm(request.POST, instance=request.user)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Your account details have been updated.")
+            return redirect("account")
+    else:
+        form = AccountForm(instance=request.user)
+
+    return render(request, "accounts/account.html", {"form": form})

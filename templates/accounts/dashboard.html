@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell tool-marketplace-shell">
+    <aside class="sidebar" id="dashboard-sidebar">
+        <a class="brand" href="{% url 'dashboard' %}">
+            <span class="brand-mark">G</span><span>GSMDANTECH</span>
+        </a>
+        <nav class="side-nav" aria-label="Dashboard navigation">
+            <a class="active" href="{% url 'dashboard' %}"><span>⌂</span> Overview</a>
+            <a href="{% url 'tool_catalog' %}"><span>▣</span> Repair tools</a>
+            <a href="{% url 'wallet' %}"><span>◇</span> Wallet</a>
+            <a href="{% url 'rental_history' %}"><span>▦</span> Rentals</a>
+            <a href="{% url 'account' %}"><span>◎</span> Account</a>
+            {% if request.user.is_staff %}
+            <a href="{% url 'admin_dashboard' %}"><span>⚙</span> Admin panel</a>
+            {% endif %}
+        </nav>
+        <div class="sidebar-bottom">
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit"><span>↪</span> Sign out</button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation" aria-controls="dashboard-sidebar" aria-expanded="false">☰</button>
+            <div>
+                <p>{% now "l, F j" %} <span class="header-divider">·</span> Your workspace</p>
+                <h1>Welcome back, {{ request.user.first_name|default:request.user.username }}</h1>
+            </div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar" aria-label="Signed in as {{ request.user.username }}">{{ request.user.first_name|first|default:request.user.username|first|upper }}</div>
+            </div>
+        </header>
+
+        {% include "marketplace/_messages.html" %}
+
+        <section class="metric-grid">
+            <article class="metric-rentals"><div><span>Active tool rentals</span><strong>{{ active_rentals }}</strong></div><span class="metric-icon" aria-hidden="true">↗</span><p class="trend positive">Currently active</p></article>
+            <article class="metric-credits"><div><span>Tool credits</span><strong>{{ total_tool_credits }}</strong></div><span class="metric-icon" aria-hidden="true">▦</span><p class="trend">Across all tools</p></article>
+            <article class="metric-wallet"><div><span>Wallet balance</span><strong>{{ display_wallet_balance|floatformat:2 }} {{ display_currency }}</strong></div><span class="metric-icon" aria-hidden="true">◇</span><p class="trend">Available to spend</p></article>
+        </section>
+
+        <section class="tool-section">
+            <div class="section-title-row">
+                <div><span class="panel-kicker">Your catalog</span><h2>Mobile repair tools</h2></div>
+                <a href="{% url 'tool_catalog' %}">View all tools →</a>
+            </div>
+            <div class="tool-card-grid">
+                {% for tool in tools %}
+                    {% include "marketplace/_tool_card.html" with next_url="/dashboard/" %}
+                {% empty %}
+                    <p class="empty-note">No tools are available right now.</p>
+                {% endfor %}
+            </div>
+            <p class="demo-note">Rentals and credits update your wallet. Activations do not include or display service login credentials.</p>
+        </section>
+
+        <section class="panel transactions-panel">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Latest activity</span><h2>Recent rentals</h2></div>
+                <a href="{% url 'rental_history' %}">View history</a>
+            </div>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead><tr><th>Tool</th><th>Account</th><th>Date</th><th>Result</th><th>Process details</th><th>Amount</th><th>Access</th></tr></thead>
+                    <tbody>
+                        {% for rental in recent_rentals %}
+                        <tr>
+                            <td><strong>{{ rental.title }}</strong></td>
+                            <td>{% if rental.status == 'completed' %}—{% else %}{{ rental.client.email }}{% endif %}</td>
+                            <td>{{ rental.created_at|date:"M d, Y" }}</td>
+                            <td><span class="status-badge process-{{ rental.process_status }}">{% if rental.status == 'completed' %}Completed{% else %}{{ rental.get_process_status_display }}{% endif %}</span></td>
+                            <td>{% if rental.status == 'completed' %}Completed{% else %}{{ rental.process_message|default:rental.get_status_display }}{% endif %}</td>
+                            <td>{{ rental.total_amount }} USDT</td>
+                            <td>
+                                {% if rental.process_status == 'success' and rental.is_current %}
+                                    <a class="action-button" href="{% url 'rental_access' rental.id %}">View account</a>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="7">Your rental history will appear here after your first test rental.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}

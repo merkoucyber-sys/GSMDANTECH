@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+
+{% block title %}Manage tools — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell admin-shell tool-marketplace-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'admin_dashboard' %}">
+            <span class="brand-mark">G</span><span>GSMDANTECH</span>
+        </a>
+        <nav class="side-nav" aria-label="Staff navigation">
+            <a href="{% url 'admin_dashboard' %}"><span>⌂</span> Overview</a>
+            <a class="active" href="{% url 'tool_product_manager' %}"><span>＋</span> Manage tools</a>
+            <a href="{% url 'tool_account_manager' %}"><span>▣</span> Tool accounts</a>
+            <a href="{% url 'reseller_price_manager' %}"><span>◇</span> Reseller prices</a>
+            {% if request.user.is_superuser %}<a href="{% url 'supplier_manager' %}"><span>▤</span> Suppliers</a>{% endif %}
+        </nav>
+        <div class="sidebar-bottom">
+            <a href="{% url 'dashboard' %}"><span>◫</span> Client view</a>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit"><span>↪</span> Sign out</button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation">☰</button>
+            <div><p>Administration</p><h1>Manage tools</h1></div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+
+        {% if messages %}
+            {% for message in messages %}<div class="admin-alert {{ message.tags }}">{{ message }}</div>{% endfor %}
+        {% endif %}
+
+        <section class="panel tool-manager-add">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Catalog</span><h2>{{ form_title }}</h2></div>
+            </div>
+            <form method="post" enctype="multipart/form-data" class="tool-product-form">
+                {% csrf_token %}
+                {% if form.non_field_errors %}<div class="form-alert">{{ form.non_field_errors }}</div>{% endif %}
+                <div class="tool-product-fields">
+                    {% for field in form %}
+                        <div class="tool-product-field{% if field.name == 'is_active' %} tool-product-active{% endif %}">
+                            {{ field.label_tag }}
+                            {{ field }}
+                            {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+                            {{ field.errors }}
+                        </div>
+                    {% endfor %}
+                </div>
+                <div class="tool-product-form-actions">
+                    <button class="button button-small" type="submit">{{ submit_label }}</button>
+                    {% if editing_tool %}<a class="action-button" href="{% url 'tool_product_manager' %}">Cancel</a>{% endif %}
+                </div>
+                {% if not editing_tool %}<p class="demo-note">Active tools appear in the customer catalog. To publish a server product, use the category “Server Services”; configure reseller-specific prices under Reseller prices. Add an available account separately under Tool accounts to enable rentals.</p>{% endif %}
+            </form>
+        </section>
+
+        <section class="panel tool-manager-list">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Customer visibility</span><h2>Tool catalog</h2></div>
+            </div>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead>
+                        <tr><th>Tool / supplier</th><th>Supplier cost</th><th>Rental term and price</th><th>Credit price</th><th>Visibility</th><th>Actions</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for tool in tools %}
+                            <tr>
+                                <td>
+                                    <span class="tool-manager-icon">
+                                        {% if tool.icon %}<img src="{{ tool.icon.url }}" alt="">{% else %}✳{% endif %}
+                                    </span>
+                                    {{ tool.name }}<small class="tool-manager-category">{{ tool.category }}</small>
+                                    {% if tool.supplier %}<small class="tool-manager-category">{{ tool.supplier.name }} · {{ tool.supplier_product_code|default:"No product code" }}</small>{% endif %}
+                                </td>
+                                <td>{{ tool.supplier_cost|floatformat:2 }} USDT</td>
+                                <td>{% if tool.is_rentable %}{{ tool.rental_price_per_day|floatformat:2 }} USDT / {{ tool.rental_duration_display }}{% else %}—{% endif %}</td>
+                                <td>{% if tool.supports_credits %}{{ tool.credit_price|floatformat:2 }} USDT / credit{% else %}—{% endif %}</td>
+                                <td>{% if tool.is_active %}Visible{% else %}Hidden{% endif %}</td>
+                                <td>
+                                    <div class="tool-row-actions">
+                                        <a class="action-button" href="{% url 'edit_tool_product' tool.id %}">Edit</a>
+                                        <form method="post" action="{% url 'toggle_tool_product' tool.id %}">
+                                            {% csrf_token %}
+                                            <button class="action-button" type="submit">
+                                                {% if tool.is_active %}Hide{% else %}Activate{% endif %}
+                                            </button>
+                                        </form>
+                                        <form method="post" action="{% url 'delete_tool_product' tool.id %}" data-confirm="Delete {{ tool.name }}? This cannot be undone.">
+                                            {% csrf_token %}
+                                            <button class="action-button danger" type="submit">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="6">No tools have been added.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel tool-manager-list">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">FlashXPro</span><h2>Supplier service listings</h2></div>
+            </div>
+            <p class="demo-note">FlashX offers are submitted through the configured REST API. Verify customer prices and service IDs before enabling visibility.</p>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead>
+                        <tr><th>Offer</th><th>Type / duration</th><th>Service ID</th><th>Customer price</th><th>Visibility</th><th>Action</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for offer in supplier_offers %}
+                            <tr>
+                                <td>{{ offer.name }}</td>
+                                <td>{{ offer.get_offer_type_display }} · {{ offer.duration }}</td>
+                                <td>{{ offer.service_id }}</td>
+                                <td colspan="3">
+                                    <form method="post" action="{% url 'update_supplier_offer' offer.id %}" class="tool-row-actions">
+                                        {% csrf_token %}
+                                        <input type="number" name="price" value="{{ offer.price|floatformat:2 }}" min="0.01" step="0.01" aria-label="Customer price in USDT for {{ offer.name }}" required>
+                                        <label><input type="checkbox" name="is_active" {% if offer.is_active %}checked{% endif %}> Visible</label>
+                                        <button class="action-button" type="submit">Save</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="6">No supplier offers have been configured.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}

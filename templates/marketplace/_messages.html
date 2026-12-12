@@ -1,0 +1,10 @@
+{% if messages %}
+    {% for message in messages %}
+        <div class="admin-alert {{ message.tags }}">
+            <span>{{ message }}</span>
+            {% if 'order-success' in message.extra_tags %}
+                <a class="message-action" href="{% url 'rental_history' %}">View order history</a>
+            {% endif %}
+        </div>
+    {% endfor %}
+{% endif %}
