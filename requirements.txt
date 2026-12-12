@@ -1,4 +1,8 @@
 Django>=6.1,<6.2
 cryptography>=44,<47
 Pillow>=11,<13
+dj-database-url>=2.3,<3
+gunicorn>=23,<24
+psycopg[binary]>=3.2,<4
 python-dotenv>=1.0,<2
+whitenoise>=6.8,<7

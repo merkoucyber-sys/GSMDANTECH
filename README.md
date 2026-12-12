@@ -19,3 +19,14 @@ Mobile web repair tools server.
 The local `.env`, SQLite database, and virtual environment are excluded from Git. Never commit payment credentials. Set `DANTECH_DEBUG=false` and configure `DANTECH_ALLOWED_HOSTS` for deployment. Payment provider callbacks require a public HTTPS URL in `DANTECH_PUBLIC_URL`.
 
 See [PAYMENTS.md](PAYMENTS.md) for payment provider setup.
+
+## Railway deployment
+
+1. Add a PostgreSQL service to the Railway project and reference its `DATABASE_URL` from the Django app service.
+2. Set `DANTECH_SECRET_KEY`, `DANTECH_CREDENTIALS_KEY`, `DANTECH_DEBUG=false`, `DANTECH_ALLOWED_HOSTS`, `DANTECH_CSRF_TRUSTED_ORIGINS`, and `DANTECH_PUBLIC_URL` in the app service's Variables. Use the Railway HTTPS domain for the host, trusted origin, and public URL. Railway does not read the local `.env` file.
+3. Add payment credentials as Railway Variables; never commit them. Configure the `DANTECH_EMAIL_*` variables if production email is needed.
+4. Deploy. Railway installs `requirements.txt`; the `Procfile` runs migrations and collects static assets before starting Gunicorn. Migrations create the database schema; they do not copy existing records from local SQLite.
+
+For an existing SQLite data transfer, copy the exact local `DANTECH_CREDENTIALS_KEY` into Railway before importing. It decrypts stored supplier and shared tool-account credentials; generating a replacement makes existing encrypted values unreadable. Keep the data export private and never commit it.
+
+Railway's filesystem is not persistent for new user-uploaded media. Use persistent storage or object storage if admins will upload new product images.
