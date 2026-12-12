@@ -3,7 +3,7 @@
         <span class="tool-icon" aria-hidden="true">
             {% if tool.icon %}<img src="{{ tool.icon.url }}" alt="">{% else %}✳{% endif %}
         </span>
-        {% if tool.is_rentable %}
+        {% if tool.is_rentable and not tool.is_server_service and selected_service != "activations" and selected_service != "credits" %}
             {% if tool.available_account_count %}
                 <span class="tool-availability"><i></i>{{ tool.available_account_count }} account{% if tool.available_account_count != 1 %}s{% endif %} ready</span>
             {% else %}
@@ -16,16 +16,16 @@
     {% if tool.supplier %}<p class="tool-category-label">Supplier: {{ tool.supplier.name }}</p>{% endif %}
     <p class="tool-description">{{ tool.description }}</p>
     <div class="tool-prices">
-        {% if tool.is_rentable %}
+        {% if tool.is_rentable and not tool.is_server_service and selected_service != "activations" and selected_service != "credits" %}
             <div><span>Rental</span><strong>{{ tool.display_rental_price|floatformat:2 }} {{ tool.display_currency }} <small>/ {{ tool.rental_duration_display }}</small></strong></div>
         {% endif %}
-        {% if tool.supports_credits %}
+        {% if tool.supports_credits and selected_service != "rentals" %}
             <div><span>Credits</span><strong>{{ tool.display_credit_price|floatformat:2 }} {{ tool.display_currency }} <small>/ credit</small></strong></div>
         {% endif %}
     </div>
-    {% if tool.supports_credits %}<div class="owned-credits">{{ tool.credits_owned }} credits available</div>{% endif %}
+    {% if tool.supports_credits and selected_service != "rentals" %}<div class="owned-credits">{{ tool.credits_owned }} credits available</div>{% endif %}
     <div class="tool-card-actions">
-        {% if tool.is_rentable %}
+        {% if tool.is_rentable and not tool.is_server_service and selected_service != "activations" and selected_service != "credits" %}
             <form method="post" action="{% url 'rent_tool' tool.id %}" class="rental-form">
                 {% csrf_token %}
                 <span class="rental-total">Fixed rental: {{ tool.display_rental_price|floatformat:2 }} {{ tool.display_currency }} / {{ tool.rental_duration_display }}</span>
@@ -37,7 +37,7 @@
                 {% endif %}
             </form>
         {% endif %}
-        {% if tool.supports_credits %}
+        {% if tool.supports_credits and selected_service != "rentals" %}
             <form method="post" action="{% url 'buy_credits' tool.id %}" class="credit-buy-form" data-credit-price="{{ tool.display_credit_price }}" data-currency="{{ tool.display_currency }}">
                 {% csrf_token %}
                 <input type="hidden" name="next" value="{{ next_url }}">

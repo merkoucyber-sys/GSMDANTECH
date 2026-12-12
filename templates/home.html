@@ -92,14 +92,18 @@
                 <h2>Activation offers</h2>
                 <p>Choose an available service term. You can review the offer and complete an order through your account.</p>
             </div>
-            <a class="button button-small" href="{% url 'tool_catalog' %}?service=credits">View all activations <span aria-hidden="true">→</span></a>
+            <a class="button button-small" href="{% url 'tool_catalog' %}?service=activations">View all activations <span aria-hidden="true">→</span></a>
         </div>
         <div class="public-offer-grid">
             {% for offer in activation_offers %}
                 {% include "marketplace/_public_supplier_offer_card.html" with offer=offer %}
-            {% empty %}
-                <p class="home-tool-empty">No service activations are available right now. Please check back soon.</p>
             {% endfor %}
+            {% for tool in server_service_tools %}
+                {% include "marketplace/_public_activation_tool_card.html" with tool=tool %}
+            {% endfor %}
+            {% if not activation_offers and not server_service_tools %}
+                <p class="home-tool-empty">No service activations are available right now. Please check back soon.</p>
+            {% endif %}
         </div>
     </section>
 
@@ -107,8 +111,8 @@
         <div class="home-rentals-heading">
             <div>
                 <span class="eyebrow"><span></span> RENTAL CATALOG</span>
-                <h2>Tools and services to rent</h2>
-                <p>Compare available tool rentals and service terms. Each listing shows its duration and current price.</p>
+                <h2>Tools available to rent</h2>
+                <p>Rent your own tools when an account credential is in stock. Rental access is added by our team.</p>
             </div>
             <a class="button button-small" href="{% url 'tool_catalog' %}?service=rentals">View all rentals <span aria-hidden="true">→</span></a>
         </div>
@@ -124,16 +128,6 @@
         {% empty %}
             <p class="home-tool-empty">No tools are available to rent right now.</p>
         {% endfor %}
-        {% if supplier_rental_offers %}
-            <div class="home-tool-category home-service-rentals">
-                <h3>Remote service rentals</h3>
-                <div class="public-offer-grid">
-                    {% for offer in supplier_rental_offers %}
-                        {% include "marketplace/_public_supplier_offer_card.html" with offer=offer %}
-                    {% endfor %}
-                </div>
-            </div>
-        {% endif %}
     </section>
 
     <section class="how-it-works" id="how-it-works">

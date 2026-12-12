@@ -5,7 +5,7 @@
         </span>
         {% if tool.is_rentable %}
             {% if tool.available_account_count %}
-                <span class="public-tool-stock">{{ tool.available_account_count }} ready to rent</span>
+                <span class="public-tool-stock">{{ tool.available_account_count }} account{% if tool.available_account_count != 1 %}s{% endif %} ready to rent</span>
             {% else %}
                 <span class="public-tool-stock public-tool-out-of-stock">Out of stock</span>
             {% endif %}
@@ -30,7 +30,7 @@
             <a class="public-tool-register" href="{% url 'register' %}?next={{ catalog_url|urlencode }}%23tool-{{ tool.id }}">Create account</a>
         </div>
     {% elif tool.is_rentable %}
-        <button class="button button-small public-tool-disabled" type="button" disabled>Currently unavailable</button>
+        <button class="button button-small public-tool-disabled" type="button" disabled>No account in stock</button>
     {% endif %}
-    {% if tool.is_rentable %}<p class="public-tool-access-note">Rental term: {{ tool.rental_duration_display }}. An account is required to rent and access this tool.</p>{% endif %}
+    {% if tool.is_rentable %}<p class="public-tool-access-note">Rental term: {{ tool.rental_duration_display }}. Orders open when an unassigned tool account is in stock.</p>{% endif %}
 </article>

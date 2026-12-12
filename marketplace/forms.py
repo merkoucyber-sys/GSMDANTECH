@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.utils.text import slugify
 from urllib.parse import urlparse
 
 from .models import Supplier, SupplierOffer, ToolAccessAccount, ToolProduct
@@ -32,6 +33,12 @@ class ToolProductForm(forms.ModelForm):
             "is_rentable": "Offer rentals",
             "supports_credits": "Offer credits",
         }
+        help_texts = {
+            "is_rentable": (
+                "Rentals are for your own tools with credentials entered under Tool accounts. "
+                "Server Services are activation/credit offers."
+            ),
+        }
         widgets = {
             "name": forms.TextInput(attrs={"placeholder": "Tool name"}),
             "category": forms.TextInput(attrs={"placeholder": "Category, e.g. Android tools"}),
@@ -47,6 +54,14 @@ class ToolProductForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        if (
+            slugify(cleaned_data.get("category") or "") == "server-services"
+            and cleaned_data.get("is_rentable")
+        ):
+            self.add_error(
+                "is_rentable",
+                "Server Services are activation/credit offers, not rental tools.",
+            )
         if not cleaned_data.get("is_rentable") and not cleaned_data.get("supports_credits"):
             raise forms.ValidationError("Enable rentals, credits, or both for this tool.")
         supplier = cleaned_data.get("supplier")

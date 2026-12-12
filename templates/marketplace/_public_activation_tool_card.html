@@ -1,0 +1,21 @@
+<article class="public-offer-card">
+    <div class="public-offer-card-top">
+        <span class="public-offer-icon" aria-hidden="true">↗</span>
+        <span class="public-offer-type">Server Service</span>
+    </div>
+    <p class="public-tool-category">Activation</p>
+    <h3>{{ tool.name }}</h3>
+    {% if tool.supplier %}<p class="public-tool-category">Supplier: {{ tool.supplier.name }}</p>{% endif %}
+    <p class="public-tool-description">{{ tool.description }}</p>
+    <div class="public-offer-summary">
+        <span>Credit price</span>
+        <strong>{{ tool.display_credit_price|floatformat:2 }} {{ tool.display_currency }} / credit</strong>
+    </div>
+    <div class="public-offer-footer">
+        <div>
+            <span>Order through</span>
+            <strong>USDT wallet</strong>
+        </div>
+        <a class="button button-small" href="{% url 'tool_catalog' %}?service=activations">View activation</a>
+    </div>
+</article>

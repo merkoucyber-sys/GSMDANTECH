@@ -15,6 +15,7 @@ from cryptography.fernet import Fernet
 from PIL import Image
 
 from accounts.forms import AccountForm
+from marketplace.forms import ToolProductForm
 from marketplace.models import (
     CreditBalance,
     Rental,
@@ -73,7 +74,7 @@ class ToolMarketplaceTests(TestCase):
         self.assertContains(response, "1.00 USDT")
         self.assertContains(response, "1 account")
         self.assertContains(response, "Place an order")
-        self.assertContains(response, "category=server-services")
+        self.assertContains(response, "service=activations")
         self.assertContains(response, "service=credits")
         self.assertContains(response, "service=rentals")
         self.assertContains(response, "IMEI Service")
@@ -246,23 +247,38 @@ class ToolMarketplaceTests(TestCase):
         self.assertEqual(supplier.name, "Mapped supplier updated")
         self.assertEqual(supplier.api_credentials_encrypted, encrypted_credentials)
 
-    def test_flashx_offers_are_listed_without_checkout(self):
+    def test_activation_offers_are_listed_without_supplier_rentals(self):
         response = self.client.get(reverse("tool_catalog"))
 
-        self.assertEqual(response.context["supplier_offers"].count(), 4)
-        self.assertContains(response, "FlashXPro services")
-        self.assertContains(response, "FlashXPro Tool - 24-hour rental")
+        self.assertEqual(response.context["supplier_offers"].count(), 3)
+        self.assertContains(response, "Server services and activations")
+        self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
         self.assertContains(response, "FlashXPro Tool - 3-month activation")
         self.assertContains(response, "25.00 USDT")
         self.assertContains(response, "Activate for 3 months")
         self.assertContains(response, "Available to order")
         self.assertNotContains(response, "Ordering soon")
-        rental_offer = response.context["supplier_offers"].get(offer_type=SupplierOffer.OfferType.RENTAL)
         activation_offer = response.context["supplier_offers"].filter(
             offer_type=SupplierOffer.OfferType.ACTIVATION,
         ).first()
-        self.assertFalse(rental_offer.requires_registered_email)
         self.assertTrue(activation_offer.requires_registered_email)
+
+    def test_supplier_rental_offer_cannot_be_purchased(self):
+        offer = SupplierOffer.objects.get(
+            offer_type=SupplierOffer.OfferType.RENTAL,
+        )
+        self.wallet.balance = Decimal("10.00")
+        self.wallet.save(update_fields=["balance"])
+
+        response = self.client.post(
+            reverse("buy_supplier_offer", args=[offer.pk]),
+            {"customer_email": "user@example.com"},
+            follow=True,
+        )
+
+        self.assertContains(response, "Supplier rentals are not available")
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance, Decimal("10.00"))
 
     def test_reseller_currency_converts_catalog_offers_and_wallet_balance(self):
         self.user.role = get_user_model().Role.RESELLER
@@ -405,7 +421,7 @@ class ToolMarketplaceTests(TestCase):
         )
         self.assertEqual(order.status, Transaction.Status.FAILED)
 
-    def test_rental_filter_only_shows_rentable_products_and_supplier_offers(self):
+    def test_rental_filter_only_shows_owned_rentable_tools(self):
         ToolProduct.objects.create(
             name="Activation Only Tool",
             category="Server Services",
@@ -425,10 +441,69 @@ class ToolMarketplaceTests(TestCase):
         ]
         self.assertTrue(listed_tools)
         self.assertTrue(all(tool.is_rentable for tool in listed_tools))
-        self.assertEqual(
-            set(response.context["supplier_offers"].values_list("offer_type", flat=True)),
-            {SupplierOffer.OfferType.RENTAL},
+        self.assertTrue(all(not tool.is_server_service for tool in listed_tools))
+        self.assertFalse(response.context["supplier_offers"].exists())
+        self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
+
+    def test_server_service_cannot_be_configured_as_a_rental_tool(self):
+        form = ToolProductForm(data={
+            "name": "Server Activation",
+            "category": "Server Services",
+            "description": "Activation service",
+            "rental_price_per_day": "2.00",
+            "rental_duration_value": "1",
+            "rental_duration_unit": ToolProduct.RentalDurationUnit.DAYS,
+            "is_rentable": "on",
+            "supports_credits": "on",
+            "credit_price": "1.00",
+            "supplier_cost": "0.00",
+            "is_active": "on",
+        })
+
+        self.assertFalse(form.is_valid())
+        self.assertIn(
+            "Server Services are activation/credit offers, not rental tools.",
+            form.errors["is_rentable"],
         )
+
+    def test_activations_filter_shows_server_services_and_supplier_activations(self):
+        ToolProduct.objects.create(
+            name="Manual Server Activation",
+            category="Server Services",
+            description="Server activation managed by the platform",
+            rental_price_per_day=Decimal("3.00"),
+            credit_price=Decimal("2.00"),
+            is_rentable=False,
+            supports_credits=True,
+        )
+
+        response = self.client.get(
+            f"{reverse('tool_catalog')}?service=activations",
+        )
+
+        listed_tools = [
+            tool
+            for group in response.context["category_groups"]
+            for tool in group["tools"]
+        ]
+        self.assertEqual([tool.name for tool in listed_tools], ["Manual Server Activation"])
+        self.assertTrue(all(
+            offer.offer_type == SupplierOffer.OfferType.ACTIVATION
+            for offer in response.context["supplier_offers"]
+        ))
+        self.assertContains(response, "Manual Server Activation")
+        self.assertContains(response, "FlashXPro Tool - 3-month activation")
+        self.assertNotContains(response, "AMT Tool")
+        self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
+
+    def test_legacy_server_services_filter_maps_to_activation_catalog(self):
+        response = self.client.get(
+            f"{reverse('tool_catalog')}?category=server-services",
+        )
+
+        self.assertEqual(response.context["selected_service"], "activations")
+        self.assertContains(response, "FlashXPro Tool - 3-month activation")
+        self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
 
     def test_staff_can_update_supplier_offer_price_and_visibility(self):
         offer = SupplierOffer.objects.get(service_id="100020")
@@ -541,9 +616,9 @@ class ToolMarketplaceTests(TestCase):
         self.assertContains(response, "3.25 USDT")
         self.assertContains(response, "1 day")
         self.assertContains(response, "2.50 USDT")
-        self.assertContains(response, "Tools and services to rent")
+        self.assertContains(response, "Tools available to rent")
         self.assertContains(response, "Rent for 1 day")
-        self.assertContains(response, "An account is required to rent and access this tool.")
+        self.assertContains(response, "Orders open when an unassigned tool account is in stock.")
         self.assertNotContains(response, "Hidden Header Tool")
 
     def test_customer_catalog_requires_an_account(self):
@@ -1154,6 +1229,28 @@ class ToolMarketplaceTests(TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertFalse(Rental.objects.filter(client=self.user).exists())
         self.assertEqual(self.wallet.balance, Decimal("0.00"))
+
+    def test_server_service_cannot_be_rented_even_if_flagged_rentable(self):
+        server_service = ToolProduct.objects.create(
+            name="Server Activation Rental Attempt",
+            category="Server Services",
+            description="Activation service",
+            rental_price_per_day=Decimal("2.00"),
+            credit_price=Decimal("1.00"),
+            is_rentable=True,
+            supports_credits=True,
+        )
+        self.wallet.balance = Decimal("5.00")
+        self.wallet.save(update_fields=["balance"])
+
+        response = self.client.post(
+            reverse("rent_tool", args=[server_service.pk]),
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Rental.objects.filter(client=self.user).exists())
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance, Decimal("5.00"))
 
     def test_no_available_account_rejects_rental_without_charging(self):
         self.wallet.balance = Decimal("2.00")

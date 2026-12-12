@@ -21,7 +21,7 @@
     <main class="dashboard-main">
         <header class="dashboard-header">
             <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation">☰</button>
-            <div><p>Marketplace</p><h1>Browse services</h1></div>
+            <div><p>Marketplace</p>            <h1>Browse services</h1></div>
             <div class="catalog-header-actions">
                 {% include "marketplace/_dashboard_order_menu.html" %}
                 <div class="avatar">{{ request.user.username|first|upper }}</div>
@@ -60,9 +60,9 @@
             <p class="empty-note">No tools are available right now.</p>
         {% endfor %}
         {% if supplier_offers %}
-            <section class="tool-category" data-tool-category="flashx-services">
+            <section class="tool-category" data-tool-category="server-services">
                 <div class="tool-category-heading">
-                    <h2>{% if selected_service == "rentals" %}FlashXPro rentals{% elif selected_service == "credits" %}FlashXPro activations and credits{% else %}FlashXPro services{% endif %}</h2>
+                    <h2>{% if selected_service == "activations" %}Server services and activations{% elif selected_service == "credits" %}Tool credits{% else %}Server services and activations{% endif %}</h2>
                     <span>{{ supplier_offers|length }} offer{{ supplier_offers|length|pluralize }}</span>
                 </div>
                 <div class="tool-card-grid catalog-grid">
@@ -97,7 +97,7 @@
             </section>
         {% endif %}
         <p id="no-tool-results" class="empty-note" hidden>No services match your search.</p>
-        <p class="demo-note">Local tool rentals use the saved fixed duration. FlashX orders require a valid registered email and configured supplier API key.</p>
+        <p class="demo-note">Rentals use credentials added under Tool accounts and are available only while an unassigned account is in stock. Server Services are activation/credit offers, not rentals.</p>
     </main>
 </div>
 {% endblock %}

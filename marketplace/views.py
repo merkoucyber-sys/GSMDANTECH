@@ -145,27 +145,43 @@ def tool_catalog(request):
     expire_tool_accounts()
     tools = tool_catalog_for_user(request.user)
     service = request.GET.get("service")
+    if service is None and request.GET.get("category") == "server-services":
+        service = "activations"
     if service == "rentals":
-        tools = [tool for tool in tools if tool.is_rentable]
+        tools = [
+            tool for tool in tools
+            if tool.is_rentable and not tool.is_server_service
+        ]
     elif service == "credits":
-        tools = [tool for tool in tools if tool.supports_credits]
+        tools = [
+            tool for tool in tools
+            if tool.supports_credits and not tool.is_server_service
+        ]
+    elif service == "activations":
+        tools = [
+            tool for tool in tools
+            if tool.supports_credits and tool.is_server_service
+        ]
     category_groups = {}
     for tool in tools:
         category_groups.setdefault(tool.category, []).append(tool)
     supplier_offers = SupplierOffer.objects.filter(
         is_active=True,
         supplier__is_active=True,
+        offer_type__in=(
+            SupplierOffer.OfferType.ACTIVATION,
+            SupplierOffer.OfferType.CREDITS,
+        ),
     ).select_related("supplier")
     if service == "rentals":
+        supplier_offers = supplier_offers.none()
+    elif service == "activations":
         supplier_offers = supplier_offers.filter(
-            offer_type=SupplierOffer.OfferType.RENTAL,
+            offer_type=SupplierOffer.OfferType.ACTIVATION,
         )
     elif service == "credits":
         supplier_offers = supplier_offers.filter(
-            offer_type__in=(
-                SupplierOffer.OfferType.ACTIVATION,
-                SupplierOffer.OfferType.CREDITS,
-            ),
+            offer_type=SupplierOffer.OfferType.CREDITS,
         )
     display_currency = (
         getattr(request.user, "display_currency", "USDT")
@@ -516,6 +532,12 @@ def rent_tool(request, tool_id):
         is_active=True,
         is_rentable=True,
     )
+    if tool.is_server_service:
+        messages.error(
+            request,
+            "Server Services are activation or credit offers, not rental tools. No funds were charged.",
+        )
+        return _action_redirect(request)
     rental_price, _ = product_prices_for_user(request.user, tool)
     if rental_price < Decimal("0.01"):
         message = "Failed: the tool has an invalid rental price. No funds were charged."
@@ -705,6 +727,12 @@ def buy_supplier_offer(request, offer_id):
         is_active=True,
         supplier__is_active=True,
     )
+    if offer.offer_type == SupplierOffer.OfferType.RENTAL:
+        messages.error(
+            request,
+            "Supplier rentals are not available. Choose an owned tool with available rental credentials.",
+        )
+        return _action_redirect(request)
     email_form = CreditPurchaseForm(request.POST)
     if not email_form.is_valid():
         messages.error(request, "Enter a valid email registered with the service provider.")

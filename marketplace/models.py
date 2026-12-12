@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
+from django.utils.text import slugify
 
 from .credentials import decrypt_secret, encrypt_secret
 
@@ -94,6 +95,10 @@ class ToolProduct(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def is_server_service(self):
+        return slugify(self.category) == "server-services"
 
     @property
     def rental_duration(self):

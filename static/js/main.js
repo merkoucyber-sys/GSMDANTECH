@@ -241,13 +241,15 @@ if (toolSearch && categoryFilter) {
     const noResults = document.querySelector("#no-tool-results");
     const query = new URLSearchParams(window.location.search);
     const selectedService = query.get("service");
-    if (selectedService === "rentals" || selectedService === "credits") {
+    if (selectedService === "rentals" || selectedService === "credits" || selectedService === "activations") {
         const heading = document.querySelector(".dashboard-header h1");
-        heading.textContent = selectedService === "credits"
-            ? "Buy / recharge credits"
-            : "Rent digital tools";
+        heading.textContent = selectedService === "activations"
+            ? "Server Services / activations"
+            : selectedService === "credits"
+                ? "Buy / recharge credits"
+                : "Rent owned tools";
         document.querySelectorAll(".rental-form").forEach((form) => {
-            form.hidden = selectedService === "credits";
+            form.hidden = selectedService === "credits" || selectedService === "activations";
         });
         document.querySelectorAll(".credit-buy-form").forEach((form) => {
             form.hidden = selectedService === "rentals";

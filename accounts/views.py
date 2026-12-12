@@ -26,10 +26,14 @@ from wallet.currencies import convert_usdt
 def home(request):
     if request.user.is_authenticated:
         return redirect("admin_dashboard" if request.user.is_staff else "dashboard")
+    catalog_tools = tool_catalog_for_user(request.user)
     tools = [
-        tool
-        for tool in tool_catalog_for_user(request.user)
-        if tool.is_rentable
+        tool for tool in catalog_tools
+        if tool.is_rentable and not tool.is_server_service
+    ]
+    server_service_tools = [
+        tool for tool in catalog_tools
+        if tool.supports_credits and tool.is_server_service
     ]
     tools_by_category = {}
     for tool in tools:
@@ -40,16 +44,14 @@ def home(request):
     ).select_related("supplier")
     return render(request, "home.html", {
         "tools": tools,
+        "server_service_tools": server_service_tools,
         "tool_categories": [
             {"name": category, "tools": tools_by_category[category]}
             for category in sorted(tools_by_category, key=str.casefold)
         ],
         "activation_offers": supplier_offers.filter(
             offer_type=SupplierOffer.OfferType.ACTIVATION,
-        ).order_by("price", "name")[:3],
-        "supplier_rental_offers": supplier_offers.filter(
-            offer_type=SupplierOffer.OfferType.RENTAL,
-        ).order_by("price", "name")[:3],
+        ).order_by("price", "name"),
     })
 
 

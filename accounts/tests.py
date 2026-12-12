@@ -1,6 +1,10 @@
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+
+from marketplace.models import ToolProduct
 
 
 class AuthenticationPagesTests(TestCase):
@@ -8,7 +12,7 @@ class AuthenticationPagesTests(TestCase):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "home.html")
-        self.assertContains(response, "Tools and services to rent")
+        self.assertContains(response, "Tools available to rent")
         self.assertContains(response, "PHONE REPAIR SERVICES")
         self.assertContains(response, "Create reseller account")
         self.assertNotContains(response, "Trusted by innovative teams")
@@ -16,8 +20,8 @@ class AuthenticationPagesTests(TestCase):
         self.assertContains(response, "0.50 USDT")
         self.assertContains(response, "Activation offers")
         self.assertContains(response, "FlashXPro Tool - 3-month activation")
-        self.assertContains(response, "Remote service rentals")
-        self.assertContains(response, "FlashXPro Tool - 24-hour rental")
+        self.assertNotContains(response, "Remote service rentals")
+        self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
         self.assertContains(response, 'href="mailto:ifo@gsmdantech.com"')
         self.assertContains(response, 'href="https://t.me/DANTECH"')
         self.assertContains(response, 'href="https://wa.me/254700269517"')
@@ -25,6 +29,30 @@ class AuthenticationPagesTests(TestCase):
     def test_dashboard_requires_login(self):
         response = self.client.get(reverse("dashboard"))
         self.assertRedirects(response, f"{reverse('login')}?next={reverse('dashboard')}")
+
+    def test_server_service_products_are_shown_with_activations_not_rentals(self):
+        tool = ToolProduct.objects.create(
+            name="Home Server Service",
+            category="Server Services",
+            description="Service activation",
+            rental_price_per_day=Decimal("3.00"),
+            credit_price=Decimal("2.00"),
+            is_rentable=True,
+            supports_credits=True,
+        )
+
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, "Home Server Service")
+        self.assertIn(
+            tool,
+            response.context["server_service_tools"],
+        )
+        self.assertTrue(all(
+            item.id != tool.id
+            for group in response.context["tool_categories"]
+            for item in group["tools"]
+        ))
 
     def test_django_admin_site_is_disabled(self):
         response = self.client.get("/admin/")
