@@ -30,10 +30,12 @@ class ToolProductForm(forms.ModelForm):
         labels = {
             "rental_price_per_day": "Rental price for this saved duration (USDT)",
             "rental_duration_value": "Rental duration",
+            "rental_duration_unit": "Duration unit",
             "is_rentable": "Offer rentals",
             "supports_credits": "Offer credits",
         }
         help_texts = {
+            "rental_duration_unit": "Choose hours, days, or months.",
             "is_rentable": (
                 "Rentals are for your own tools with credentials entered under Tool accounts. "
                 "Server Services are activation/credit offers."
@@ -44,7 +46,8 @@ class ToolProductForm(forms.ModelForm):
             "category": forms.TextInput(attrs={"placeholder": "Category, e.g. Android tools"}),
             "description": forms.TextInput(attrs={"placeholder": "Short description"}),
             "rental_price_per_day": forms.NumberInput(attrs={"step": "0.01", "min": "0.01"}),
-            "rental_duration_value": forms.NumberInput(attrs={"min": "1"}),
+            "rental_duration_value": forms.NumberInput(attrs={"min": "1", "step": "1"}),
+            "rental_duration_unit": forms.Select(),
             "credit_price": forms.NumberInput(attrs={"step": "0.01", "min": "1.00"}),
             "supplier_product_code": forms.TextInput(
                 attrs={"placeholder": "Supplier's product/service code"}

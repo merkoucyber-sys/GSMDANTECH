@@ -466,6 +466,16 @@ class ToolMarketplaceTests(TestCase):
             form.errors["is_rentable"],
         )
 
+    def test_rental_duration_form_offers_hours_days_and_months(self):
+        form = ToolProductForm()
+        choices = dict(form.fields["rental_duration_unit"].choices)
+
+        self.assertEqual(form.fields["rental_duration_unit"].widget.input_type, "select")
+        self.assertEqual(
+            {unit: choices[unit] for unit in ("hours", "days", "months")},
+            {"hours": "Hours", "days": "Days", "months": "Months"},
+        )
+
     def test_activations_filter_shows_server_services_and_supplier_activations(self):
         ToolProduct.objects.create(
             name="Manual Server Activation",

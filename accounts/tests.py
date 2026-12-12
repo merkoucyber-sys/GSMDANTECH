@@ -27,7 +27,8 @@ class AuthenticationPagesTests(TestCase):
         self.assertNotContains(response, "Remote service rentals")
         self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
         self.assertContains(response, 'href="mailto:ifo@gsmdantech.com"')
-        self.assertContains(response, 'href="https://t.me/DANTECH"')
+        self.assertContains(response, 'href="https://t.me/DANTECH2"')
+        self.assertContains(response, "@DANTECH2")
         self.assertContains(response, 'href="https://wa.me/254700269517"')
 
     def test_dashboard_requires_login(self):
