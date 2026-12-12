@@ -20,6 +20,10 @@ class AuthenticationPagesTests(TestCase):
         self.assertContains(response, "0.50 USDT")
         self.assertContains(response, "Activation offers")
         self.assertContains(response, "FlashXPro Tool - 3-month activation")
+        self.assertContains(
+            response,
+            'href="/tools/?service=activations">View activation',
+        )
         self.assertNotContains(response, "Remote service rentals")
         self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
         self.assertContains(response, 'href="mailto:ifo@gsmdantech.com"')
