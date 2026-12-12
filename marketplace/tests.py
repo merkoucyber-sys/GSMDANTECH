@@ -74,9 +74,12 @@ class ToolMarketplaceTests(TestCase):
         self.assertContains(response, "1.00 USDT")
         self.assertContains(response, "1 account")
         self.assertContains(response, "Place an order")
-        self.assertContains(response, "service=activations")
-        self.assertContains(response, "service=credits")
+        self.assertContains(response, "service=server-credits")
         self.assertContains(response, "service=rentals")
+        self.assertContains(response, "Server &amp; Credits")
+        self.assertContains(response, 'id="catalog-type-filter"')
+        self.assertContains(response, 'id="tool-search"')
+        self.assertNotContains(response, "Rent owned tools")
         self.assertContains(response, "IMEI Service")
         self.assertContains(response, 'class="dashboard-shell tool-marketplace-shell"')
         self.assertContains(response, 'name="customer_email"')
@@ -251,7 +254,7 @@ class ToolMarketplaceTests(TestCase):
         response = self.client.get(reverse("tool_catalog"))
 
         self.assertEqual(response.context["supplier_offers"].count(), 3)
-        self.assertContains(response, "Server services and activations")
+        self.assertContains(response, "Server services and credits")
         self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
         self.assertContains(response, "FlashXPro Tool - 3-month activation")
         self.assertContains(response, "25.00 USDT")
@@ -421,7 +424,7 @@ class ToolMarketplaceTests(TestCase):
         )
         self.assertEqual(order.status, Transaction.Status.FAILED)
 
-    def test_rental_filter_only_shows_owned_rentable_tools(self):
+    def test_rental_filter_loads_both_modes_for_instant_filtering(self):
         ToolProduct.objects.create(
             name="Activation Only Tool",
             category="Server Services",
@@ -440,9 +443,13 @@ class ToolMarketplaceTests(TestCase):
             for tool in group["tools"]
         ]
         self.assertTrue(listed_tools)
-        self.assertTrue(all(tool.is_rentable for tool in listed_tools))
-        self.assertTrue(all(not tool.is_server_service for tool in listed_tools))
-        self.assertFalse(response.context["supplier_offers"].exists())
+        self.assertEqual(response.context["selected_service"], "rentals")
+        self.assertTrue(any(tool.name == "Activation Only Tool" for tool in listed_tools))
+        self.assertTrue(response.context["supplier_offers"].exists())
+        self.assertContains(response, 'value="rentals" selected')
+        self.assertContains(response, 'data-rentals="true"')
+        self.assertContains(response, 'data-server-credits="true"')
+        self.assertNotContains(response, "Rent owned tools")
         self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
 
     def test_server_service_cannot_be_configured_as_a_rental_tool(self):
@@ -476,7 +483,16 @@ class ToolMarketplaceTests(TestCase):
             {"hours": "Hours", "days": "Days", "months": "Months"},
         )
 
-    def test_activations_filter_shows_server_services_and_supplier_activations(self):
+    def test_server_credits_filter_includes_local_and_supplier_offers(self):
+        SupplierOffer.objects.create(
+            supplier=Supplier.objects.first(),
+            name="FlashXPro Credit Pack",
+            offer_type=SupplierOffer.OfferType.CREDITS,
+            duration="100 credits",
+            description="Credit top-up",
+            service_id="test-credit-pack",
+            price=Decimal("2.00"),
+        )
         ToolProduct.objects.create(
             name="Manual Server Activation",
             category="Server Services",
@@ -496,24 +512,41 @@ class ToolMarketplaceTests(TestCase):
             for group in response.context["category_groups"]
             for tool in group["tools"]
         ]
-        self.assertEqual([tool.name for tool in listed_tools], ["Manual Server Activation"])
-        self.assertTrue(all(
-            offer.offer_type == SupplierOffer.OfferType.ACTIVATION
-            for offer in response.context["supplier_offers"]
-        ))
+        self.assertIn("Manual Server Activation", [tool.name for tool in listed_tools])
+        self.assertEqual(
+            {offer.offer_type for offer in response.context["supplier_offers"]},
+            {SupplierOffer.OfferType.ACTIVATION, SupplierOffer.OfferType.CREDITS},
+        )
+        self.assertEqual(response.context["selected_service"], "server-credits")
         self.assertContains(response, "Manual Server Activation")
         self.assertContains(response, "FlashXPro Tool - 3-month activation")
-        self.assertNotContains(response, "AMT Tool")
+        self.assertContains(response, "FlashXPro Credit Pack")
+        self.assertContains(response, "AMT Tool")
         self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
 
-    def test_legacy_server_services_filter_maps_to_activation_catalog(self):
+    def test_legacy_server_services_filter_maps_to_combined_catalog(self):
         response = self.client.get(
             f"{reverse('tool_catalog')}?category=server-services",
         )
 
-        self.assertEqual(response.context["selected_service"], "activations")
+        self.assertEqual(response.context["selected_service"], "server-credits")
         self.assertContains(response, "FlashXPro Tool - 3-month activation")
         self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
+
+    def test_short_rentals_and_manual_frequently_bought_badge(self):
+        self.amt.rental_duration_value = 24
+        self.amt.rental_duration_unit = ToolProduct.RentalDurationUnit.HOURS
+        self.amt.is_frequently_bought = True
+        self.amt.save()
+
+        self.assertTrue(self.amt.is_hot_sale)
+        response = self.client.get(reverse("tool_catalog"))
+        self.assertContains(response, "Hot Sale")
+        self.assertContains(response, "Frequently Bought")
+
+        self.amt.rental_duration_value = 25
+        self.amt.save()
+        self.assertFalse(self.amt.is_hot_sale)
 
     def test_staff_can_update_supplier_offer_price_and_visibility(self):
         offer = SupplierOffer.objects.get(service_id="100020")
@@ -666,6 +699,7 @@ class ToolMarketplaceTests(TestCase):
                 "rental_price_per_day": "7.50",
                 "rental_duration_value": "1",
                 "rental_duration_unit": ToolProduct.RentalDurationUnit.DAYS,
+                "is_frequently_bought": "on",
                 "is_rentable": "on",
                 "supports_credits": "on",
                 "credit_price": "2.25",
@@ -678,6 +712,7 @@ class ToolMarketplaceTests(TestCase):
         product = ToolProduct.objects.get(name="New Catalog Tool")
         self.addCleanup(product.icon.delete, save=False)
         self.assertTrue(product.is_active)
+        self.assertTrue(product.is_frequently_bought)
         self.assertEqual(product.icon.name, "tool_icons/new-tool.png")
 
         self.client.post(reverse("toggle_tool_product", args=[product.pk]))

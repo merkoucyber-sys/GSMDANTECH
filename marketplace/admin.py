@@ -17,9 +17,10 @@ class ToolProductAdmin(admin.ModelAdmin):
         "rental_duration_display",
         "rental_price_per_day",
         "credit_price",
+        "is_frequently_bought",
         "is_active",
     )
-    list_filter = ("is_active",)
+    list_filter = ("is_active", "is_frequently_bought")
     search_fields = ("name",)
 
 

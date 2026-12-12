@@ -35,13 +35,12 @@
         <div class="catalog-filterbar">
             <label class="catalog-search">
                 <span aria-hidden="true">⌕</span>
-                <input id="tool-search" type="search" placeholder="Search services..." aria-label="Search tools">
+                <input id="tool-search" type="search" placeholder="Search tools, services, and credits..." aria-label="Search tools, services, and credits">
             </label>
-            <select id="category-filter" aria-label="Filter by category">
-                <option value="">All categories</option>
-                {% for group in category_groups %}
-                    <option value="{{ group.name|slugify }}">{{ group.name }}</option>
-                {% endfor %}
+            <select id="catalog-type-filter" aria-label="Filter by service type">
+                <option value="all"{% if selected_service == "all" %} selected{% endif %}>All services</option>
+                <option value="server-credits"{% if selected_service == "server-credits" %} selected{% endif %}>Server &amp; Credits</option>
+                <option value="rentals"{% if selected_service == "rentals" %} selected{% endif %}>Rent</option>
             </select>
         </div>
         {% for group in category_groups %}
@@ -60,14 +59,14 @@
             <p class="empty-note">No tools are available right now.</p>
         {% endfor %}
         {% if supplier_offers %}
-            <section class="tool-category" data-tool-category="server-services">
+            <section class="tool-category">
                 <div class="tool-category-heading">
-                    <h2>{% if selected_service == "activations" %}Server services and activations{% elif selected_service == "credits" %}Tool credits{% else %}Server services and activations{% endif %}</h2>
+                    <h2>Server services and credits</h2>
                     <span>{{ supplier_offers|length }} offer{{ supplier_offers|length|pluralize }}</span>
                 </div>
                 <div class="tool-card-grid catalog-grid">
                     {% for offer in supplier_offers %}
-                        <article class="tool-card supplier-offer-card" data-tool-name="{{ offer.name|lower }}" data-tool-description="{{ offer.description|lower }}">
+                        <article class="tool-card supplier-offer-card" data-tool-name="{{ offer.name|lower }}" data-tool-description="{{ offer.description|lower }}" data-server-credits="true" data-rentals="false">
                             <div class="tool-card-top">
                                 <span class="tool-icon" aria-hidden="true">✳</span>
                                 <span class="tool-availability"><i></i>Available to order</span>
@@ -97,7 +96,7 @@
             </section>
         {% endif %}
         <p id="no-tool-results" class="empty-note" hidden>No services match your search.</p>
-        <p class="demo-note">Rentals use credentials added under Tool accounts and are available only while an unassigned account is in stock. Server Services are activation/credit offers, not rentals.</p>
+        <p class="demo-note">Rentals are available while an unassigned account is in stock. Server Services provide activation and credit offers.</p>
     </main>
 </div>
 {% endblock %}

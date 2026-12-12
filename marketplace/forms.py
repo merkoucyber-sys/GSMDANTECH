@@ -19,6 +19,7 @@ class ToolProductForm(forms.ModelForm):
             "rental_price_per_day",
             "rental_duration_value",
             "rental_duration_unit",
+            "is_frequently_bought",
             "is_rentable",
             "supports_credits",
             "credit_price",
@@ -31,11 +32,15 @@ class ToolProductForm(forms.ModelForm):
             "rental_price_per_day": "Rental price for this saved duration (USDT)",
             "rental_duration_value": "Rental duration",
             "rental_duration_unit": "Duration unit",
+            "is_frequently_bought": "Mark as frequently bought",
             "is_rentable": "Offer rentals",
             "supports_credits": "Offer credits",
         }
         help_texts = {
             "rental_duration_unit": "Choose hours, days, or months.",
+            "is_frequently_bought": (
+                "Show a Frequently Bought badge on this tool in the customer catalog."
+            ),
             "is_rentable": (
                 "Rentals are for your own tools with credentials entered under Tool accounts. "
                 "Server Services are activation/credit offers."

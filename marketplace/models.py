@@ -67,6 +67,7 @@ class ToolProduct(models.Model):
         choices=RentalDurationUnit.choices,
         default=RentalDurationUnit.DAYS,
     )
+    is_frequently_bought = models.BooleanField(default=False)
     is_rentable = models.BooleanField(default=True)
     supports_credits = models.BooleanField(default=True)
     credit_price = models.DecimalField(
@@ -114,6 +115,14 @@ class ToolProduct(models.Model):
         if self.rental_duration_value != 1:
             unit += "s"
         return f"{self.rental_duration_value} {unit}"
+
+    @property
+    def is_hot_sale(self):
+        return (
+            self.is_rentable
+            and not self.is_server_service
+            and self.rental_duration <= timedelta(hours=24)
+        )
 
 
 class SupplierOffer(models.Model):

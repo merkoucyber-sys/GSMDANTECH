@@ -785,6 +785,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .catalog-search input, .catalog-filterbar select { min-width: 0; height: 42px; border: 1px solid #344158; border-radius: 7px; color: #e8edf7; background: #111827; outline: none; }
 .catalog-search input { width: 100%; padding: 0 12px; }
 .catalog-filterbar select { width: 220px; padding: 0 12px; }
+.tool-marketplace-shell [hidden] { display: none !important; }
+.tool-card-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; }
+.tool-badge { padding: 5px 8px; border-radius: 999px; font-size: 9px; font-weight: 800; line-height: 1.2; white-space: nowrap; }
+.tool-badge-hot { color: #ffd1c2; background: #663a30; }
+.tool-badge-popular { color: #c8d2ff; background: #343d69; }
 .tool-category { margin: 26px 0 34px; }
 .tool-category-heading { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
 .tool-category-heading h2 { margin: 0; color: #f3f5fa; font-family: "Manrope"; font-size: 20px; text-transform: uppercase; }

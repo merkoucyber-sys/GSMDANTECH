@@ -146,22 +146,11 @@ def tool_catalog(request):
     tools = tool_catalog_for_user(request.user)
     service = request.GET.get("service")
     if service is None and request.GET.get("category") == "server-services":
-        service = "activations"
-    if service == "rentals":
-        tools = [
-            tool for tool in tools
-            if tool.is_rentable and not tool.is_server_service
-        ]
-    elif service == "credits":
-        tools = [
-            tool for tool in tools
-            if tool.supports_credits and not tool.is_server_service
-        ]
-    elif service == "activations":
-        tools = [
-            tool for tool in tools
-            if tool.supports_credits and tool.is_server_service
-        ]
+        service = "server-credits"
+    if service in ("activations", "credits", "services", "server-credits"):
+        service = "server-credits"
+    elif service != "rentals":
+        service = "all"
     category_groups = {}
     for tool in tools:
         category_groups.setdefault(tool.category, []).append(tool)
@@ -173,16 +162,6 @@ def tool_catalog(request):
             SupplierOffer.OfferType.CREDITS,
         ),
     ).select_related("supplier")
-    if service == "rentals":
-        supplier_offers = supplier_offers.none()
-    elif service == "activations":
-        supplier_offers = supplier_offers.filter(
-            offer_type=SupplierOffer.OfferType.ACTIVATION,
-        )
-    elif service == "credits":
-        supplier_offers = supplier_offers.filter(
-            offer_type=SupplierOffer.OfferType.CREDITS,
-        )
     display_currency = (
         getattr(request.user, "display_currency", "USDT")
         if request.user.role == "reseller"

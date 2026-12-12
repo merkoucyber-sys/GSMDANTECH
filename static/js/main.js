@@ -235,67 +235,61 @@ if (paymentStatus) {
 }
 
 const toolSearch = document.querySelector("#tool-search");
-const categoryFilter = document.querySelector("#category-filter");
-if (toolSearch && categoryFilter) {
+const catalogTypeFilter = document.querySelector("#catalog-type-filter");
+if (toolSearch && catalogTypeFilter) {
     const categories = document.querySelectorAll(".tool-category");
     const noResults = document.querySelector("#no-tool-results");
-    const query = new URLSearchParams(window.location.search);
-    const selectedService = query.get("service");
-    if (selectedService === "rentals" || selectedService === "credits" || selectedService === "activations") {
-        const heading = document.querySelector(".dashboard-header h1");
-        heading.textContent = selectedService === "activations"
-            ? "Server Services / activations"
-            : selectedService === "credits"
-                ? "Buy / recharge credits"
-                : "Rent owned tools";
-        document.querySelectorAll(".rental-form").forEach((form) => {
-            form.hidden = selectedService === "credits" || selectedService === "activations";
-        });
-        document.querySelectorAll(".credit-buy-form").forEach((form) => {
-            form.hidden = selectedService === "rentals";
-        });
-    }
-
-    const requestedCategory = query.get("category");
-    if (requestedCategory) {
-        const heading = document.querySelector(".dashboard-header h1");
-        let option = Array.from(categoryFilter.options).find(
-            (item) => item.value === requestedCategory,
-        );
-        if (!option) {
-            option = document.createElement("option");
-            option.value = requestedCategory;
-            option.textContent = requestedCategory.replace(/-/g, " ");
-            categoryFilter.append(option);
-        }
-        categoryFilter.value = requestedCategory;
-        if (requestedCategory === "server-services") {
-            heading.textContent = "Server Services";
-        }
-    }
 
     const filterTools = () => {
         const searchQuery = toolSearch.value.trim().toLowerCase();
-        const selectedCategory = categoryFilter.value;
+        const selectedMode = catalogTypeFilter.value;
+        const heading = document.querySelector(".dashboard-header h1");
+        if (heading) {
+            heading.textContent = selectedMode === "rentals"
+                ? "Rent"
+                : selectedMode === "server-credits"
+                    ? "Server & Credits"
+                    : "Browse services";
+        }
         let visibleCount = 0;
 
         categories.forEach((category) => {
             let categoryCount = 0;
-            const categoryMatches = !selectedCategory || category.dataset.toolCategory === selectedCategory;
             category.querySelectorAll(".tool-card").forEach((card) => {
-                const text = `${card.dataset.toolName} ${card.dataset.toolDescription}`;
-                const matches = categoryMatches && text.includes(searchQuery);
+                const text = `${card.dataset.toolName || ""} ${card.dataset.toolDescription || ""}`;
+                const matchesMode = selectedMode === "all"
+                    || (selectedMode === "server-credits" && card.dataset.serverCredits === "true")
+                    || (selectedMode === "rentals" && card.dataset.rentals === "true");
+                const matches = matchesMode && text.includes(searchQuery);
                 card.hidden = !matches;
-                if (matches) categoryCount += 1;
+                if (matches) {
+                    categoryCount += 1;
+                    visibleCount += 1;
+                }
+                card.querySelectorAll(".rental-form").forEach((form) => {
+                    form.hidden = selectedMode === "server-credits";
+                });
+                card.querySelectorAll(".credit-buy-form").forEach((form) => {
+                    form.hidden = selectedMode === "rentals";
+                });
+                card.querySelectorAll(".rental-catalog-info").forEach((element) => {
+                    element.hidden = selectedMode === "server-credits";
+                });
+                card.querySelectorAll(".credit-catalog-info").forEach((element) => {
+                    element.hidden = selectedMode === "rentals";
+                });
             });
             category.hidden = categoryCount === 0;
-            visibleCount += categoryCount;
+            const countLabel = category.querySelector(".tool-category-heading span");
+            if (countLabel) {
+                countLabel.textContent = `${categoryCount} ${categoryCount === 1 ? "service" : "services"}`;
+            }
         });
 
         noResults.hidden = visibleCount > 0;
     };
 
     toolSearch.addEventListener("input", filterTools);
-    categoryFilter.addEventListener("change", filterTools);
+    catalogTypeFilter.addEventListener("change", filterTools);
     filterTools();
 }
