@@ -7,7 +7,13 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from .forms import AccountForm, EmailOrUsernameAuthenticationForm, RegistrationForm
-from marketplace.models import CreditBalance, Rental, ToolAccessAccount, ToolProduct
+from marketplace.models import (
+    CreditBalance,
+    Rental,
+    SupplierOffer,
+    ToolAccessAccount,
+    ToolProduct,
+)
 from marketplace.services import (
     expire_tool_accounts,
     tool_catalog_for_user,
@@ -28,12 +34,22 @@ def home(request):
     tools_by_category = {}
     for tool in tools:
         tools_by_category.setdefault(tool.category, []).append(tool)
+    supplier_offers = SupplierOffer.objects.filter(
+        is_active=True,
+        supplier__is_active=True,
+    ).select_related("supplier")
     return render(request, "home.html", {
         "tools": tools,
         "tool_categories": [
             {"name": category, "tools": tools_by_category[category]}
             for category in sorted(tools_by_category, key=str.casefold)
         ],
+        "activation_offers": supplier_offers.filter(
+            offer_type=SupplierOffer.OfferType.ACTIVATION,
+        ).order_by("price", "name")[:3],
+        "supplier_rental_offers": supplier_offers.filter(
+            offer_type=SupplierOffer.OfferType.RENTAL,
+        ).order_by("price", "name")[:3],
     })
 
 

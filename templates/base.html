@@ -13,14 +13,12 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
     {% block content %}{% endblock %}
+    <div class="copy-feedback" data-copy-feedback role="status" aria-live="polite" hidden></div>
     <footer class="site-footer">
         <a class="brand" href="{% url 'home' %}" aria-label="GSMDANTECH home">
             <span class="brand-mark">G</span><span>GSMDANTECH</span>
         </a>
-        <div class="footer-contact">
-            <a href="mailto:info@merkoudaniel@gmail.com">info@merkoudaniel@gmail.com</a>
-            <a href="https://wa.me/254700269517" target="_blank" rel="noopener noreferrer">WhatsApp: +254 700 269 517</a>
-        </div>
+        {% include "partials/contact_links.html" with contact_class="footer-contact" %}
         <small>© 2026 @GsmDantech. All rights reserved.</small>
     </footer>
     <script src="{% static 'js/main.js' %}"></script>

@@ -29,11 +29,12 @@
             <div class="panel-heading"><div><span class="panel-kicker">Your activity</span><h2>Products and services</h2></div><a href="{% url 'tool_catalog' %}">Browse tools</a></div>
             <div class="table-scroll">
                 <table class="admin-table">
-                    <thead><tr><th>Order</th><th>Type</th><th>Account</th><th>Date</th><th>Status</th><th>Details</th><th>Amount</th><th>Action</th></tr></thead>
+                    <thead><tr><th>Order</th><th>Order ID</th><th>Type</th><th>Account</th><th>Date</th><th>Status</th><th>Details</th><th>Amount</th><th>Action</th></tr></thead>
                     <tbody>
                         {% for activity in activities %}
                         <tr>
                             <td><strong>{{ activity.title }}</strong></td>
+                            <td><div class="copy-control"><span>{{ activity.order_id }}</span><button class="copy-button" type="button" data-copy-value="{{ activity.order_id }}" data-copy-label="Order ID">Copy</button></div></td>
                             <td>{{ activity.kind }}</td>
                             <td>{{ activity.account|default:"—" }}</td>
                             <td>{{ activity.created_at|date:"M d, Y" }}</td>
@@ -49,7 +50,7 @@
                             </td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="8">Your order and activity history will appear here.</td></tr>
+                        <tr><td colspan="9">Your order and activity history will appear here.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

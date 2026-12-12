@@ -92,6 +92,7 @@ def rental_history(request):
                 if rental.status == Rental.Status.COMPLETED
                 else rental.get_process_status_display()
             ),
+            "order_id": rental.order_reference or f"RENTAL-{rental.pk}",
             "details": (
                 rental.get_status_display()
                 if rental.status == Rental.Status.COMPLETED
@@ -127,6 +128,7 @@ def rental_history(request):
             "created_at": order.created_at,
             "status": status,
             "status_label": status_label,
+            "order_id": order.reference,
             "details": order.reference,
             "amount": order.amount,
             "rental": None,
@@ -582,6 +584,7 @@ def rent_tool(request, tool_id):
     expires_at = starts_at + tool.rental_duration
     start_date = timezone.localtime(starts_at).date()
     end_date = timezone.localtime(expires_at).date()
+    reference = f"RNT-{secrets.token_hex(8).upper()}"
     rental = Rental.objects.create(
         client=request.user,
         tool=tool,
@@ -597,6 +600,7 @@ def rent_tool(request, tool_id):
         process_message=(
             "Success: an individual tool account was assigned to this rental."
         ),
+        order_reference=reference,
     )
     access_account.status = ToolAccessAccount.Status.ASSIGNED
     access_account.rental = rental
@@ -610,7 +614,6 @@ def rent_tool(request, tool_id):
     ])
     wallet.balance -= amount
     wallet.save(update_fields=["balance", "updated_at"])
-    reference = f"RNT-{secrets.token_hex(8).upper()}"
     description = f"{tool.name} rental ({tool.rental_duration_display})"
     Transaction.objects.create(
         wallet=wallet,
@@ -686,6 +689,7 @@ def rental_access(request, rental_id):
 
     return render(request, "marketplace/rental_access.html", {
         "rental": rental,
+        "order_id": rental.order_reference or f"RENTAL-{rental.pk}",
         "account_username": account.username,
         "account_password": account_password,
     })

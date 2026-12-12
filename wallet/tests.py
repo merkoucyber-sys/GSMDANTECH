@@ -48,6 +48,16 @@ class PaymentConfirmationTests(TestCase):
         self.assertContains(response, "PayPal")
         self.assertContains(response, "Amount (USDT)")
         self.assertContains(response, "USDT")
+        self.assertContains(response, 'data-copy-value="DCH1234ABCD"')
+        Transaction.objects.create(
+            wallet=self.wallet,
+            transaction_type=Transaction.Type.DEPOSIT,
+            amount=Decimal("2.00"),
+            description="Test deposit",
+            reference="TXN-COPY-TEST",
+        )
+        response = self.client.get(reverse("wallet"))
+        self.assertContains(response, 'data-copy-value="TXN-COPY-TEST"')
         self.assertEqual(
             response.content.decode().count('type="radio"'),
             len(Payment.Provider.choices),
@@ -332,7 +342,13 @@ class PaymentConfirmationTests(TestCase):
             binance_request.call_args_list[0].args[1]["merchantTradeNo"],
             payment.account_reference,
         )
-        self.assertContains(self.client.get(detail_url), "Scan this QR code")
+        checkout_page = self.client.get(detail_url)
+        self.assertContains(checkout_page, "Scan this QR code")
+        self.assertContains(
+            checkout_page,
+            f'data-copy-value="{payment.account_reference}"',
+        )
+        self.assertContains(checkout_page, 'data-copy-value="prepay-123"')
         self.assertContains(
             self.client.get(detail_url),
             "You do not need to enter a separate payee note",

@@ -114,7 +114,10 @@
                         <tr>
                             <td>
                                 <strong>{{ payment.get_provider_display }}</strong>
-                                <small class="table-reference">{{ payment.account_reference }}</small>
+                                <small class="table-reference copy-control">
+                                    <span>{{ payment.account_reference }}</span>
+                                    <button class="copy-button" type="button" data-copy-value="{{ payment.account_reference }}" data-copy-label="Payment ID">Copy</button>
+                                </small>
                             </td>
                             <td><span class="status-badge {% if payment.status == 'completed' %}process-success{% elif payment.status == 'failed' %}process-failed{% else %}process-pending{% endif %}">{{ payment.get_status_display }}</span></td>
                             <td>{{ payment.amount }} USDT</td>
@@ -133,7 +136,11 @@
                                 {% elif payment.status == 'pending' %}
                                     Waiting for the provider's confirmation.
                                 {% else %}
-                                    {{ payment.provider_transaction_id|default:"—" }}
+                                    {% if payment.provider_transaction_id %}
+                                        <div class="copy-control"><span>{{ payment.provider_transaction_id }}</span><button class="copy-button" type="button" data-copy-value="{{ payment.provider_transaction_id }}" data-copy-label="Provider transaction ID">Copy</button></div>
+                                    {% else %}
+                                        —
+                                    {% endif %}
                                 {% endif %}
                             </td>
                         </tr>
@@ -153,7 +160,7 @@
                     <tbody>
                         {% for item in transactions %}
                         <tr>
-                            <td><div><strong>{{ item.description }}</strong><small class="table-reference">{{ item.reference }}</small></div></td>
+                            <td><div><strong>{{ item.description }}</strong><small class="table-reference copy-control"><span>{{ item.reference }}</span><button class="copy-button" type="button" data-copy-value="{{ item.reference }}" data-copy-label="Transaction ID">Copy</button></small></div></td>
                             <td>{{ item.get_transaction_type_display }}</td>
                             <td>{{ item.created_at|date:"M d, Y" }}</td>
                             <td><span class="status-badge {% if item.status == 'failed' %}process-failed{% elif item.status == 'pending' %}process-rejected{% else %}process-success{% endif %}">{{ item.get_status_display }}</span></td>

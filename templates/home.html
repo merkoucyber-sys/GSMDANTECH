@@ -1,9 +1,15 @@
 {% extends "base.html" %}
 
-{% block title %}GSMDANTECH — Repair tools and reseller marketplace{% endblock %}
+{% block title %}GSMDANTECH — Activations, rentals and repair tools{% endblock %}
 
 {% block content %}
 <header class="site-header">
+    <div class="header-contact-bar">
+        <div class="header-contact-inner">
+            <span class="header-contact-intro">Contact</span>
+            {% include "partials/contact_links.html" with contact_class="header-contact-links" %}
+        </div>
+    </div>
     <div class="nav-wrap">
         <a class="brand" href="{% url 'home' %}" aria-label="GSMDANTECH home">
             <span class="brand-mark">G</span>
@@ -15,13 +21,13 @@
             <details class="nav-tool-menu">
                 <summary>Place an order <span aria-hidden="true">⌄</span></summary>
                 <div class="nav-tool-list">
-                    <a class="nav-order-link" href="{% url 'tool_catalog' %}?category=server-services">Server Services</a>
-                    <a class="nav-order-link" href="{% url 'tool_catalog' %}?service=credits">Buy / recharge tool credits</a>
-                    <a class="nav-order-link" href="{% url 'tool_catalog' %}?service=rentals">Rent digital tools / remote service</a>
+                    <a class="nav-order-link" href="{% url 'tool_catalog' %}?service=credits">Activations and credits</a>
+                    <a class="nav-order-link" href="{% url 'tool_catalog' %}?service=rentals">Tool and service rentals</a>
                     <span class="nav-order-disabled" aria-disabled="true">IMEI Service <small>Coming soon</small></span>
                 </div>
             </details>
-            <a href="#how-it-works">How it works</a>
+            <a href="#activations">Activations</a>
+            <a href="#rentals">Rentals</a>
             <a href="#resellers">For resellers</a>
         </nav>
         <div class="nav-actions">
@@ -34,61 +40,77 @@
 <main>
     <section class="hero marketplace-hero">
         <div class="hero-copy">
-            <span class="eyebrow"><span></span> REPAIR TOOL MARKETPLACE</span>
-            <h1>Tools, wallet, and reseller pricing — <em>all in one place.</em></h1>
-            <p>Browse repair tools, fund your wallet in USDT, and get clear pricing for your account. Reseller accounts can use their assigned product price list.</p>
+            <span class="eyebrow"><span></span> PHONE REPAIR SERVICES</span>
+            <h1>Activate services. Rent tools. <em>Get back to work.</em></h1>
+            <p>Find phone repair activations, digital tool rentals, and service offers in one place. Review clear USDT pricing, then manage eligible orders from your account.</p>
             <div class="hero-actions">
-                <a class="button" href="#rentals">Explore the catalog <span aria-hidden="true">↓</span></a>
-                <a class="button button-ghost" href="{% url 'register' %}">Create an account</a>
+                <a class="button" href="#activations">Explore activations <span aria-hidden="true">↓</span></a>
+                <a class="button button-ghost" href="#rentals">Browse rentals</a>
             </div>
             <div class="hero-proof" aria-label="Marketplace features">
-                <span><i></i> USDT wallet</span>
-                <span><i></i> Multiple payment methods</span>
-                <span><i></i> Reseller price lists</span>
+                <span><i></i> Activations and credits</span>
+                <span><i></i> Fixed-term rentals</span>
+                <span><i></i> USDT wallet checkout</span>
             </div>
         </div>
-        <div class="hero-art marketplace-hero-art" role="img" aria-label="Preview of the GSMDANTECH reseller wallet">
+        <div class="hero-art marketplace-hero-art" role="img" aria-label="Preview of GSMDANTECH activation and rental services">
             <div class="hero-glow"></div>
             <div class="wallet-preview">
                 <div class="wallet-preview-top">
                     <span class="preview-mark">D</span>
-                    <div><small>GSMDANTECH ACCOUNT</small><strong>Reseller wallet</strong></div>
-                    <span class="preview-status"><i></i> Account</span>
+                    <div><small>GSMDANTECH SERVICES</small><strong>Repair tools & services</strong></div>
+                    <span class="preview-status"><i></i> Ready</span>
                 </div>
                 <div class="wallet-preview-balance">
-                    <small>Wallet currency</small>
-                    <strong>USDT <span>◇</span></strong>
+                    <small>SHOP YOUR WAY</small>
+                    <strong>Activate <span>·</span> Rent <span>·</span> Recharge</strong>
                 </div>
                 <div class="preview-divider"></div>
                 <div class="wallet-preview-footer">
-                    <div><small>PAYMENT OPTIONS</small><strong>Choose how to add funds</strong></div>
-                    <div class="payment-chip-row">
-                        <span>Binance Pay</span><span>M-Pesa</span><span>Visa</span><span>PayPal</span>
-                    </div>
+                    <div><small>ACCOUNT WALLET</small><strong>Clear USDT pricing</strong></div>
+                    <span class="preview-secure-label">Secure checkout</span>
                 </div>
             </div>
             <div class="price-preview">
-                <span class="price-preview-icon">↗</span>
-                <div><small>PERSONALIZED CATALOG</small><strong>Reseller price list</strong></div>
+                <span class="price-preview-icon">✓</span>
+                <div><small>ONE SERVICE HUB</small><strong>Explore available offers</strong></div>
                 <span class="price-preview-arrow">→</span>
             </div>
         </div>
     </section>
 
     <section class="marketplace-highlights" aria-label="Marketplace benefits">
-        <div><span class="highlight-icon">01</span><strong>One USDT wallet</strong><small>Track deposits and purchases in one balance.</small></div>
-        <div><span class="highlight-icon">02</span><strong>Clear product pricing</strong><small>See your applicable price before you buy.</small></div>
-        <div><span class="highlight-icon">03</span><strong>Payment status updates</strong><small>Provider confirmation updates your wallet.</small></div>
+        <div><span class="highlight-icon">01</span><strong>Choose a service</strong><small>Browse activations, credits, and rental options.</small></div>
+        <div><span class="highlight-icon">02</span><strong>Know the price first</strong><small>Review the listed price and term before ordering.</small></div>
+        <div><span class="highlight-icon">03</span><strong>Manage orders simply</strong><small>Use your account to track purchases and access.</small></div>
+    </section>
+
+    <section class="home-offers" id="activations">
+        <div class="home-rentals-heading">
+            <div>
+                <span class="eyebrow"><span></span> SERVICE ACTIVATIONS</span>
+                <h2>Activation offers</h2>
+                <p>Choose an available service term. You can review the offer and complete an order through your account.</p>
+            </div>
+            <a class="button button-small" href="{% url 'tool_catalog' %}?service=credits">View all activations <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="public-offer-grid">
+            {% for offer in activation_offers %}
+                {% include "marketplace/_public_supplier_offer_card.html" with offer=offer %}
+            {% empty %}
+                <p class="home-tool-empty">No service activations are available right now. Please check back soon.</p>
+            {% endfor %}
+        </div>
     </section>
 
     <section class="home-rentals" id="rentals">
         <div class="home-rentals-heading">
             <div>
-                <span class="eyebrow"><span></span> THE CATALOG</span>
-                <h2>Repair tools available to rent</h2>
-                <p>Browse the current tool catalog and compare rental and credit prices. Sign in to rent or buy credits.</p>
+                <span class="eyebrow"><span></span> RENTAL CATALOG</span>
+                <h2>Tools and services to rent</h2>
+                <p>Compare available tool rentals and service terms. Each listing shows its duration and current price.</p>
             </div>
-            <a class="button button-small" href="{% url 'login' %}?next={% url 'tool_catalog' %}">View all tools <span aria-hidden="true">→</span></a>
+            <a class="button button-small" href="{% url 'tool_catalog' %}?service=rentals">View all rentals <span aria-hidden="true">→</span></a>
         </div>
         {% for group in tool_categories %}
             <div class="home-tool-category">
@@ -102,6 +124,16 @@
         {% empty %}
             <p class="home-tool-empty">No tools are available to rent right now.</p>
         {% endfor %}
+        {% if supplier_rental_offers %}
+            <div class="home-tool-category home-service-rentals">
+                <h3>Remote service rentals</h3>
+                <div class="public-offer-grid">
+                    {% for offer in supplier_rental_offers %}
+                        {% include "marketplace/_public_supplier_offer_card.html" with offer=offer %}
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
     </section>
 
     <section class="how-it-works" id="how-it-works">
@@ -127,6 +159,15 @@
             <a class="button" href="{% url 'register' %}">Create reseller account <span aria-hidden="true">→</span></a>
             <a class="cta-login" href="{% url 'login' %}">Already registered? Sign in</a>
         </div>
+    </section>
+
+    <section class="home-contact-cta" aria-labelledby="contact-heading">
+        <div>
+            <span class="eyebrow"><span></span> NEED HELP?</span>
+            <h2 id="contact-heading">Talk to the GSMDANTECH team</h2>
+            <p>Contact us about an offer, an order, or getting started with your account.</p>
+        </div>
+        <a class="button" href="https://wa.me/254700269517" target="_blank" rel="noopener noreferrer">Chat on WhatsApp <span aria-hidden="true">→</span></a>
     </section>
 </main>
 {% endblock %}

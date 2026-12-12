@@ -47,14 +47,22 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     position: sticky;
     z-index: 40;
     top: 0;
-    height: 82px;
+    height: auto;
     background: rgba(255,255,255,.94);
     border-bottom: 1px solid rgba(231,234,242,.8);
     backdrop-filter: blur(14px);
 }
+.header-contact-bar { color: #e8edf7; background: #17213b; }
+.header-contact-inner { max-width: 1180px; min-height: 34px; margin: auto; padding: 5px 24px; display: flex; align-items: center; justify-content: flex-end; gap: 18px; }
+.header-contact-intro { color: #aab4c6; font-size: 9px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
+.header-contact-links { display: flex; align-items: center; gap: 20px; }
+.header-contact-links .contact-link { display: inline-flex; align-items: center; gap: 6px; color: #e1e6f2; font-size: 10px; transition: color .18s ease; }
+.header-contact-links .contact-link:hover { color: white; }
+.contact-link-label { color: #aab4c6; font-size: 9px; font-weight: 700; }
 .nav-wrap {
     max-width: 1180px;
-    height: 100%;
+    position: relative;
+    height: 72px;
     margin: auto;
     padding: 0 24px;
     display: flex;
@@ -244,6 +252,29 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .public-tool-disabled { width: 100%; background: #aeb3c2; cursor: not-allowed; box-shadow: none; }
 .public-tool-access-note { margin: 12px 0 0; color: #8a91a1; font-size: 10px; text-align: center; }
 .home-tool-empty { padding: 22px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); background: white; }
+.home-offers { max-width: 1180px; margin: 0 auto; padding: 76px 24px 28px; }
+.public-offer-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.public-offer-card { min-width: 0; padding: 22px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 15px; background: white; box-shadow: 0 8px 26px rgba(32,40,82,.035); transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.public-offer-card:hover { transform: translateY(-4px); border-color: #d7d9fa; box-shadow: var(--shadow-card); }
+.public-offer-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.public-offer-icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; color: var(--blue); background: #f0f1ff; font-size: 21px; font-weight: 700; }
+.public-offer-type { padding: 6px 9px; border-radius: 20px; color: #397d60; background: #eef9f3; font-size: 9px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; }
+.public-offer-card .public-tool-category { margin-top: 17px; }
+.public-offer-card h3 { margin: 0 0 8px; font-family: "Manrope"; font-size: 16px; }
+.public-offer-card .public-tool-description { min-height: 38px; }
+.public-offer-summary { margin-top: 18px; padding: 12px 0; display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid #f0f2f6; border-bottom: 1px solid #f0f2f6; }
+.public-offer-summary span, .public-offer-footer > div > span { color: #9096a6; font-size: 10px; }
+.public-offer-summary strong { color: var(--ink); font-size: 11px; }
+.public-offer-footer { margin-top: 15px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.public-offer-footer > div { display: flex; flex-direction: column; gap: 4px; }
+.public-offer-footer > div > strong { font-family: "Manrope"; font-size: 17px; }
+.public-offer-footer .button { min-height: 38px; padding: 0 12px; gap: 8px; font-size: 10px; white-space: nowrap; }
+.public-offer-note { margin: 12px 0 0; color: #858b9b; font-size: 10px; line-height: 1.5; }
+.home-service-rentals { margin-top: 42px; }
+.home-contact-cta { max-width: 1132px; margin: 0 auto 72px; padding: 36px 44px; display: flex; align-items: center; justify-content: space-between; gap: 24px; border: 1px solid #e1e5f5; border-radius: 16px; background: linear-gradient(120deg, #f8f9ff, #fff); }
+.home-contact-cta h2 { margin: 12px 0 7px; font-family: "Manrope"; font-size: 26px; letter-spacing: -.8px; }
+.home-contact-cta p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.preview-secure-label { color: #d1d9ed; font-size: 10px; font-weight: 600; }
 
 .marketplace-hero {
     max-width: 1280px;
@@ -287,10 +318,10 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .preview-status i, .hero-proof i { width: 7px; height: 7px; display: inline-block; border-radius: 50%; background: #64c596; }
 .wallet-preview-balance { display: flex; align-items: flex-end; justify-content: space-between; margin: 37px 0 24px; }
 .wallet-preview-balance small { color: #a7b0c8; font-size: 11px; }
-.wallet-preview-balance strong { font-family: "Manrope"; font-size: 35px; letter-spacing: -.8px; }
+.wallet-preview-balance strong { font-family: "Manrope"; font-size: 21px; letter-spacing: -.4px; }
 .wallet-preview-balance strong span { color: #a9afff; font-size: 22px; }
 .preview-divider { height: 1px; background: rgba(255,255,255,.12); }
-.wallet-preview-footer { margin-top: 17px; }
+.wallet-preview-footer { margin-top: 17px; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
 .wallet-preview-footer > div:first-child strong { font-size: 11px; }
 .payment-chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .payment-chip-row span { padding: 6px 8px; border: 1px solid rgba(255,255,255,.12); border-radius: 6px; color: #e4e8f4; font-size: 9px; }
@@ -478,6 +509,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .admin-alert.order-success { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .message-action { flex: 0 0 auto; padding: 7px 10px; border: 1px solid currentColor; border-radius: 6px; color: inherit; font-size: 11px; font-weight: 700; text-decoration: none; }
 .admin-alert.error { background: #fff1f3; color: #a33e52; }
+.copy-control { display: inline-flex; align-items: center; gap: 7px; }
+.copy-button { min-height: 26px; padding: 0 8px; border: 1px solid #dfe5e8; border-radius: 6px; background: #fff; color: #687281; font-size: 10px; font-weight: 700; cursor: pointer; }
+.copy-button:hover { border-color: #bfc9c4; }
+.copy-button.is-copied { border-color: #b8dfc7; background: #eaf7ef; color: #26734c; }
+.copy-feedback { position: fixed; z-index: 20; right: 20px; bottom: 20px; max-width: min(360px, calc(100vw - 40px)); padding: 12px 16px; border: 1px solid #b8dfc7; border-radius: 9px; background: #eaf7ef; color: #26734c; box-shadow: 0 8px 26px rgba(27, 47, 37, .16); font-size: 13px; font-weight: 700; }
+.copy-feedback.is-error { border-color: #f0c7ce; background: #fff1f3; color: #a33e52; }
 .admin-users-panel { margin-top: 16px; }
 .inactive-badge { padding: 6px 9px; border-radius: 20px; background: #f3f4f7; color: #858b9b; font-size: 11px; }
 .table-scroll { overflow-x: auto; }
@@ -580,8 +617,10 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .site-footer .brand { font-size: 13px; }
 .site-footer .brand-mark { width: 30px; height: 30px; }
 .footer-contact { display: flex; flex-wrap: wrap; gap: 8px 20px; }
-.footer-contact a, .site-footer small { color: #737b8d; font-size: 11px; }
-.footer-contact a:hover { color: var(--blue); }
+.footer-contact .contact-link { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: #737b8d; font-size: 11px; }
+.footer-contact .contact-link:hover { color: var(--blue); }
+.footer-contact .contact-link-label { color: #9299a8; font-size: 9px; }
+.site-footer small { color: #737b8d; font-size: 11px; }
 .tool-card { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: white; box-shadow: 0 8px 26px rgba(32,40,82,.035); transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
 .tool-card:hover { transform: translateY(-3px); border-color: #d7d9fa; box-shadow: var(--shadow-card); }
 .tool-card-top { display: flex; align-items: center; justify-content: space-between; }
@@ -625,6 +664,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .access-panel { max-width: 720px; margin-top: 20px; padding-bottom: 22px; }
 .credential-fields { padding: 22px; display: grid; gap: 14px; }
 .credential-fields > div { display: grid; gap: 7px; }
+.credential-fields .credential-field-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .credential-fields span { color: #858b9b; font-size: 11px; font-weight: 700; }
 .credential-fields code { padding: 13px 15px; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 8px; background: #f8f9fc; color: var(--ink); font-size: 14px; }
 .access-panel > .demo-note, .access-panel > .button { margin-left: 22px; }
@@ -773,6 +813,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     .marketplace-hero .hero-copy { max-width: 700px; }
     .marketplace-hero-art { width: min(590px, 100%); height: 390px; margin: 20px auto 0; transform: none; }
     .marketplace-highlights { margin-right: 24px; margin-left: 24px; }
+    .public-offer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .home-contact-cta { margin-right: 24px; margin-left: 24px; }
     .auth-layout { grid-template-columns: 65% 35%; }
     .dashboard-shell { grid-template-columns: 205px minmax(0, 1fr); }
     .dashboard-main { padding-right: 24px; padding-left: 24px; }
@@ -782,8 +824,14 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 }
 
 @media (max-width: 700px) {
-    .site-header { height: 70px; }
+    .site-header { height: auto; }
+    .header-contact-inner { min-height: 34px; padding: 7px 14px; justify-content: center; }
+    .header-contact-intro { display: none; }
+    .header-contact-links { justify-content: center; flex-wrap: wrap; gap: 5px 12px; }
+    .header-contact-links .contact-link { gap: 4px; font-size: 9px; }
+    .header-contact-links .contact-link-label { font-size: 8px; }
     .nav-wrap { padding: 0 18px; }
+    .site-header .nav-wrap { height: 70px; }
     .main-nav { display: none; position: absolute; z-index: 20; left: 18px; right: 18px; top: 62px; margin: 0; padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: white; box-shadow: 0 16px 40px rgba(40,45,80,.12); }
     .main-nav.open { display: flex; flex-direction: column; align-items: stretch; gap: 18px; }
     .main-nav .mobile-sign-in { display: inline-flex; }
@@ -796,6 +844,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     .menu-toggle { display: block; margin-left: auto; border: 0; background: none; color: var(--ink); }
     .nav-actions { margin-left: 12px; }
     .nav-actions .text-link { display: none; }
+    .nav-actions .button { padding: 0 10px; font-size: 10px; white-space: nowrap; }
     .button-small { min-height: 40px; }
     .hero { min-height: auto; grid-template-columns: 1fr; padding-top: 55px; }
     .hero h1 { font-size: 46px; letter-spacing: -2.5px; }
@@ -808,12 +857,13 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     .marketplace-hero-art { height: 350px; margin-top: 22px; transform: none; }
     .wallet-preview { top: 18px; left: 0; width: calc(100% - 12px); min-height: 270px; padding: 18px; }
     .wallet-preview-balance { margin: 28px 0 18px; }
-    .wallet-preview-balance strong { font-size: 30px; }
+    .wallet-preview-balance strong { font-size: 19px; }
     .price-preview { right: 0; bottom: 0; width: min(250px, 76%); min-height: 68px; padding: 10px; }
     .hero-proof { gap: 10px 16px; }
     .hero-proof span { font-size: 10px; }
     .marketplace-highlights { grid-template-columns: 1fr; gap: 15px; margin: 18px 18px 0; padding: 18px; }
     .home-rentals { padding: 62px 18px 68px; }
+    .home-offers { padding: 60px 18px 20px; }
     .home-rentals-heading h2 { font-size: 29px; }
     .home-rentals-heading .button { width: 100%; }
     .how-it-works { padding: 60px 18px; }
@@ -829,6 +879,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     .service-grid { grid-template-columns: 1fr; }
     .home-rentals-heading { align-items: flex-start; flex-direction: column; }
     .public-tool-grid { grid-template-columns: 1fr; }
+    .public-offer-grid { grid-template-columns: 1fr; }
+    .public-offer-card { padding: 20px; }
+    .public-offer-footer { align-items: flex-start; flex-direction: column; }
+    .public-offer-footer .button { width: 100%; }
+    .home-contact-cta { margin: 0 18px 48px; padding: 28px 22px; align-items: flex-start; flex-direction: column; }
+    .home-contact-cta .button { width: 100%; }
     .cta { margin: 0 18px 50px; padding: 38px 28px; align-items: flex-start; flex-direction: column; gap: 28px; }
     .cta h2 { font-size: 32px; }
     .auth-layout { grid-template-columns: 1fr; }

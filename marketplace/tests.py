@@ -541,8 +541,8 @@ class ToolMarketplaceTests(TestCase):
         self.assertContains(response, "3.25 USDT")
         self.assertContains(response, "1 day")
         self.assertContains(response, "2.50 USDT")
-        self.assertContains(response, "Repair tools available to rent")
-        self.assertContains(response, "Sign in to rent")
+        self.assertContains(response, "Tools and services to rent")
+        self.assertContains(response, "Rent for 1 day")
         self.assertContains(response, "An account is required to rent and access this tool.")
         self.assertNotContains(response, "Hidden Header Tool")
 
@@ -722,14 +722,25 @@ class ToolMarketplaceTests(TestCase):
         self.assertEqual(rental.process_status, Rental.ProcessStatus.SUCCESS)
         transaction = self.wallet.transactions.get(transaction_type=Transaction.Type.RENTAL)
         self.assertEqual(transaction.amount, Decimal("0.50"))
+        self.assertEqual(rental.order_reference, transaction.reference)
         history = self.client.get(reverse("rental_history"))
         self.assertContains(history, "AMT Tool")
+        self.assertContains(history, rental.order_reference)
+        self.assertContains(
+            history,
+            f'data-copy-value="{rental.order_reference}"',
+        )
         self.assertContains(history, "Success")
         self.assertContains(history, self.user.email)
         self.assertContains(history, "View account")
         access = self.client.get(reverse("rental_access", args=[rental.pk]))
         self.assertContains(access, "amt-rental-demo@example.test")
+        self.assertContains(
+            access,
+            'data-copy-value="amt-rental-demo@example.test"',
+        )
         self.assertContains(access, "demo-password")
+        self.assertContains(access, f'data-copy-value="{transaction.reference}"')
         self.assertIn("no-store", access.headers["Cache-Control"])
 
     def test_rental_duration_controls_price_and_expiration(self):

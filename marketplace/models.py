@@ -295,6 +295,7 @@ class Rental(models.Model):
         default=ProcessStatus.SUCCESS,
     )
     process_message = models.CharField(max_length=255, blank=True)
+    order_reference = models.CharField(max_length=64, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

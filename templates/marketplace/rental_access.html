@@ -25,8 +25,27 @@
         <section class="panel access-panel">
             <div class="panel-heading"><div><span class="panel-kicker">Assigned account</span><h2>Rental credentials</h2></div><span class="status-badge process-success">Active</span></div>
             <div class="credential-fields">
-                <div><span>Username / email</span><code>{{ account_username }}</code></div>
-                <div><span>Password</span><code>{{ account_password }}</code></div>
+                <div class="credential-field">
+                    <div class="credential-field-heading">
+                        <span>Order ID</span>
+                        <button class="copy-button" type="button" data-copy-value="{{ order_id }}" data-copy-label="Order ID">Copy</button>
+                    </div>
+                    <code>{{ order_id }}</code>
+                </div>
+                <div class="credential-field">
+                    <div class="credential-field-heading">
+                        <span>Username / email</span>
+                        <button class="copy-button" type="button" data-copy-value="{{ account_username }}" data-copy-label="Username">Copy</button>
+                    </div>
+                    <code>{{ account_username }}</code>
+                </div>
+                <div class="credential-field">
+                    <div class="credential-field-heading">
+                        <span>Password</span>
+                        <button class="copy-button" type="button" data-copy-value="{{ account_password }}" data-copy-label="Password">Copy</button>
+                    </div>
+                    <code>{{ account_password }}</code>
+                </div>
             </div>
             <p class="demo-note">This account is assigned only to your active rental. Do not share it. Access ends at the expiry time shown above.</p>
             <a class="button button-ghost" href="{% url 'rental_history' %}">Back to rental history</a>

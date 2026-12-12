@@ -8,6 +8,58 @@ document.querySelectorAll(".password-toggle").forEach((button) => {
     });
 });
 
+const copyFeedback = document.querySelector("[data-copy-feedback]");
+let copyFeedbackTimer;
+document.querySelectorAll(".copy-button[data-copy-value]").forEach((button) => {
+    let buttonResetTimer;
+    const defaultLabel = button.textContent.trim();
+    button.addEventListener("click", async () => {
+        const value = button.dataset.copyValue;
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(value);
+            } else {
+                const field = document.createElement("textarea");
+                field.value = value;
+                field.setAttribute("readonly", "");
+                field.style.position = "fixed";
+                field.style.opacity = "0";
+                document.body.append(field);
+                field.select();
+                const copied = document.execCommand("copy");
+                field.remove();
+                if (!copied) throw new Error("Clipboard copy failed.");
+            }
+            button.textContent = "Copied!";
+            button.classList.add("is-copied");
+            if (copyFeedback) {
+                copyFeedback.textContent = `${button.dataset.copyLabel || "Value"} copied successfully.`;
+                copyFeedback.classList.remove("is-error");
+                copyFeedback.hidden = false;
+                if (copyFeedbackTimer) window.clearTimeout(copyFeedbackTimer);
+                copyFeedbackTimer = window.setTimeout(() => {
+                    copyFeedback.hidden = true;
+                }, 2200);
+            }
+        } catch {
+            if (copyFeedback) {
+                copyFeedback.textContent = "Could not copy. Please select and copy the value manually.";
+                copyFeedback.classList.add("is-error");
+                copyFeedback.hidden = false;
+                if (copyFeedbackTimer) window.clearTimeout(copyFeedbackTimer);
+                copyFeedbackTimer = window.setTimeout(() => {
+                    copyFeedback.hidden = true;
+                }, 3500);
+            }
+        }
+        if (buttonResetTimer) window.clearTimeout(buttonResetTimer);
+        buttonResetTimer = window.setTimeout(() => {
+            button.textContent = defaultLabel;
+            button.classList.remove("is-copied");
+        }, 1800);
+    });
+});
+
 const menuToggle = document.querySelector(".menu-toggle");
 const mainNav = document.querySelector(".main-nav");
 if (menuToggle && mainNav) {

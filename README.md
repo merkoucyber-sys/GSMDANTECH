@@ -14,7 +14,14 @@ Mobile web repair tools server.
    ```
 
    Put the generated value in `DANTECH_SECRET_KEY` in `.env`.
-5. Run `python manage.py migrate`, then `python manage.py runserver`.
+5. Generate a Fernet key with:
+
+   ```powershell
+   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+   ```
+
+   Put it in `DANTECH_CREDENTIALS_KEY` in `.env`. Keep this key stable; changing it makes saved supplier and tool-account credentials unreadable.
+6. Run `python manage.py migrate`, then `python manage.py runserver`.
 
 The local `.env`, SQLite database, and virtual environment are excluded from Git. Never commit payment credentials. Set `DANTECH_DEBUG=false` and configure `DANTECH_ALLOWED_HOSTS` for deployment. Payment provider callbacks require a public HTTPS URL in `DANTECH_PUBLIC_URL`.
 

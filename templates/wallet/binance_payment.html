@@ -18,7 +18,14 @@
             <div class="payment-summary">
                 <p>Wallet credit <strong>{{ payment.amount|floatformat:2 }} USDT</strong></p>
                 <p>Pay exactly <strong>{{ payment.charge_amount|floatformat:2 }} {{ payment.charge_currency }}</strong></p>
-                <p>System-generated payment ID <strong>{{ payment.account_reference }}</strong></p>
+                <p>System-generated payment ID
+                    <span class="copy-control"><strong>{{ payment.account_reference }}</strong><button class="copy-button" type="button" data-copy-value="{{ payment.account_reference }}" data-copy-label="Payment ID">Copy</button></span>
+                </p>
+                {% if payment.provider == 'binance_pay' and payment.provider_reference %}
+                    <p>Binance order ID
+                        <span class="copy-control"><strong>{{ payment.provider_reference }}</strong><button class="copy-button" type="button" data-copy-value="{{ payment.provider_reference }}" data-copy-label="Binance order ID">Copy</button></span>
+                    </p>
+                {% endif %}
                 <p>Status <strong
                     aria-live="polite"
                     data-payment-status
