@@ -20,10 +20,10 @@ class Migration(migrations.Migration):
             name='qr_code_url',
             field=models.URLField(blank=True, max_length=1000),
         ),
-        migrations.RunPython(convert_wallets_to_usdt, migrations.RunPython.noop),
         migrations.AlterField(
             model_name='wallet',
             name='currency',
             field=models.CharField(default='USDT', max_length=8),
         ),
+        migrations.RunPython(convert_wallets_to_usdt, migrations.RunPython.noop),
     ]
