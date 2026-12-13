@@ -8,6 +8,36 @@ document.querySelectorAll(".password-toggle").forEach((button) => {
     });
 });
 
+const authThemeToggle = document.querySelector("[data-auth-theme-toggle]");
+if (authThemeToggle) {
+    const authThemeLabel = authThemeToggle.querySelector("[data-auth-theme-label]");
+    const authThemeIcon = authThemeToggle.querySelector("[data-auth-theme-icon]");
+    const setAuthTheme = (theme) => {
+        const isDark = theme === "dark";
+        document.body.dataset.authTheme = isDark ? "dark" : "light";
+        authThemeToggle.setAttribute("aria-pressed", String(isDark));
+        authThemeToggle.setAttribute("aria-label", `Switch to ${isDark ? "light" : "dark"} mode`);
+        if (authThemeLabel) authThemeLabel.textContent = isDark ? "Light mode" : "Dark mode";
+        if (authThemeIcon) authThemeIcon.textContent = isDark ? "☀" : "☾";
+    };
+    let savedAuthTheme = "light";
+    try {
+        savedAuthTheme = window.localStorage.getItem("gsmdantech-auth-theme") || "light";
+    } catch (error) {
+        console.error("Could not read the saved authentication theme.", error);
+    }
+    setAuthTheme(savedAuthTheme === "dark" ? "dark" : "light");
+    authThemeToggle.addEventListener("click", () => {
+        const nextTheme = document.body.dataset.authTheme === "dark" ? "light" : "dark";
+        setAuthTheme(nextTheme);
+        try {
+            window.localStorage.setItem("gsmdantech-auth-theme", nextTheme);
+        } catch (error) {
+            console.error("Could not save the authentication theme.", error);
+        }
+    });
+}
+
 const copyFeedback = document.querySelector("[data-copy-feedback]");
 let copyFeedbackTimer;
 document.querySelectorAll(".copy-button[data-copy-value]").forEach((button) => {
@@ -166,6 +196,89 @@ document.querySelectorAll("form[data-confirm]").forEach((form) => {
     });
 });
 
+const paymentDialogs = document.querySelectorAll("[data-payment-dialog]");
+paymentDialogs.forEach((dialog) => {
+    dialog.querySelectorAll("[data-dialog-close]").forEach((button) => {
+        button.addEventListener("click", () => {
+            if (typeof dialog.close === "function") dialog.close();
+            else dialog.removeAttribute("open");
+        });
+    });
+    dialog.addEventListener("click", (event) => {
+        if (event.target === dialog) {
+            if (typeof dialog.close === "function") dialog.close();
+            else dialog.removeAttribute("open");
+        }
+    });
+    if (dialog.hasAttribute("data-open-on-load")) {
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+    }
+});
+
+const openPaymentDialogButton = document.querySelector("[data-open-payment-dialog]");
+const paymentMethodDialog = document.querySelector("#payment-method-dialog");
+const depositAmountInput = document.querySelector('input[name="amount"]');
+if (openPaymentDialogButton && paymentMethodDialog) {
+    openPaymentDialogButton.addEventListener("click", () => {
+        if (depositAmountInput && !depositAmountInput.reportValidity()) return;
+        if (typeof paymentMethodDialog.showModal === "function") {
+            paymentMethodDialog.showModal();
+        } else {
+            paymentMethodDialog.setAttribute("open", "");
+        }
+    });
+}
+
+document.querySelectorAll("[data-payment-qr]").forEach((container) => {
+    const image = container.querySelector("img");
+    const fallback = container.querySelector("[data-qr-fallback]");
+    if (image && fallback) {
+        image.addEventListener("error", () => {
+            image.hidden = true;
+            fallback.hidden = false;
+        });
+    }
+});
+
+document.querySelectorAll("[data-order-dialog-open]").forEach((button) => {
+    button.addEventListener("click", () => {
+        const dialog = document.getElementById(button.dataset.orderDialogOpen);
+        if (dialog && typeof dialog.showModal === "function") dialog.showModal();
+        else if (dialog) dialog.setAttribute("open", "");
+    });
+});
+document.querySelectorAll(".order-detail-dialog").forEach((dialog) => {
+    dialog.querySelectorAll("[data-order-dialog-close]").forEach((button) => {
+        button.addEventListener("click", () => {
+            if (typeof dialog.close === "function") dialog.close();
+            else dialog.removeAttribute("open");
+        });
+    });
+    dialog.addEventListener("click", (event) => {
+        if (event.target === dialog) {
+            if (typeof dialog.close === "function") dialog.close();
+            else dialog.removeAttribute("open");
+        }
+    });
+});
+
+const orderSearch = document.querySelector("#order-history-search");
+if (orderSearch) {
+    const orderRows = document.querySelectorAll("[data-order-row]");
+    const emptyResultRow = document.querySelector("[data-order-search-empty]");
+    orderSearch.addEventListener("input", () => {
+        const query = orderSearch.value.trim().toLowerCase();
+        let visibleCount = 0;
+        orderRows.forEach((row) => {
+            const matches = row.textContent.toLowerCase().includes(query);
+            row.hidden = !matches;
+            if (matches) visibleCount += 1;
+        });
+        if (emptyResultRow) emptyResultRow.hidden = visibleCount > 0;
+    });
+}
+
 const paymentStatus = document.querySelector("[data-payment-status]");
 if (paymentStatus) {
     const statusUrl = paymentStatus.dataset.statusUrl;
@@ -175,6 +288,7 @@ if (paymentStatus) {
     const waitingMessages = {
         paypal: "PayPal is confirming your payment. Keep this page open; your wallet will update automatically when confirmation arrives.",
         binance_pay: "Complete the payment in Binance Pay or scan the QR code. Keep this page open while we wait for confirmation.",
+        mpesa_stk: "Approve the payment prompt on your phone. We will update this page when M-Pesa confirms it.",
     };
     const redirectAfterSuccess = () => {
         if (paymentMessage) {

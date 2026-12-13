@@ -1,0 +1,76 @@
+<button
+    id="{{ tile_section }}-tool-{{ tool.id }}"
+    class="home-product-tile"
+    type="button"
+    data-order-dialog-open="home-order-tool-{{ tile_section }}-{{ tool.id }}"
+    aria-haspopup="dialog"
+    aria-controls="home-order-tool-{{ tile_section }}-{{ tool.id }}"
+>
+    <span class="home-product-image">
+        {% if tool.icon %}<img src="{{ tool.icon.url }}" alt="">{% else %}<span aria-hidden="true">{{ tool.name|first|upper }}</span>{% endif %}
+    </span>
+    <span class="home-product-copy">
+        <strong>{{ tool.name }}</strong>
+        <small>{{ tool.category }}{% if tool.supplier %} · {{ tool.supplier.name }}{% endif %}</small>
+        <span class="home-product-tags">
+            {% if tool.supports_credits %}<span>Credit {{ tool.display_credit_price|floatformat:2 }} {{ tool.display_currency }}</span>{% endif %}
+            {% if tool.is_rentable and not tool.is_server_service %}<span>Rent {{ tool.display_rental_price|floatformat:2 }} {{ tool.display_currency }} · {{ tool.rental_duration_display }}</span>{% endif %}
+            {% if tool.is_rentable and not tool.is_server_service %}
+                {% if tool.available_account_count %}<span class="home-stock">In stock</span>{% else %}<span class="home-out-of-stock">Unavailable</span>{% endif %}
+            {% endif %}
+        </span>
+    </span>
+</button>
+
+<dialog
+    id="home-order-tool-{{ tile_section }}-{{ tool.id }}"
+    class="order-detail-dialog home-order-dialog"
+    aria-labelledby="home-order-tool-title-{{ tile_section }}-{{ tool.id }}"
+>
+    <div class="order-detail-panel home-order-dialog-panel">
+        <button class="order-detail-close" type="button" data-order-dialog-close aria-label="Close tool order">×</button>
+        <h2 id="home-order-tool-title-{{ tile_section }}-{{ tool.id }}">{{ tool.name }}</h2>
+        <p class="order-detail-product">{{ tool.description }}</p>
+        <div class="home-product-tags home-order-prices">
+            {% if tool.supports_credits %}<span>Credits: {{ tool.display_credit_price|floatformat:2 }} {{ tool.display_currency }} each</span>{% endif %}
+            {% if tool.is_rentable and not tool.is_server_service %}
+                <span>Rent: {{ tool.display_rental_price|floatformat:2 }} {{ tool.display_currency }} · {{ tool.rental_duration_display }}</span>
+                {% if tool.available_account_count %}
+                    <span class="home-stock">In stock</span>
+                {% else %}
+                    <span class="home-out-of-stock">Unavailable</span>
+                {% endif %}
+            {% endif %}
+        </div>
+        <div class="home-product-actions">
+            {% if request.user.is_authenticated %}
+                {% if tool.is_rentable and not tool.is_server_service %}
+                    {% if tool.available_account_count %}
+                        <form method="post" action="{% url 'rent_tool' tool.id %}" class="rental-form">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="/">
+                            <button class="button button-small" type="submit">Rent for {{ tool.rental_duration_display }}</button>
+                        </form>
+                    {% else %}
+                        <button class="button button-small home-action-disabled" type="button" disabled>Out of stock</button>
+                    {% endif %}
+                {% endif %}
+                {% if tool.supports_credits %}
+                    <form method="post" action="{% url 'buy_credits' tool.id %}" class="credit-buy-form" data-credit-price="{{ tool.display_credit_price }}" data-currency="{{ tool.display_currency }}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="/">
+                        <label class="home-form-label" for="home-credit-email-{{ tile_section }}-{{ tool.id }}">Registered service email</label>
+                        <input id="home-credit-email-{{ tile_section }}-{{ tool.id }}" class="home-service-email" type="email" name="customer_email" value="{{ request.user.email }}" maxlength="254" autocomplete="email" required>
+                        <div class="home-product-credit-row">
+                            <input id="home-credit-quantity-{{ tile_section }}-{{ tool.id }}" type="number" name="quantity" value="1" min="1" max="1000" aria-label="Credit quantity" required>
+                            <button class="button button-ghost button-small" type="submit">Buy credits</button>
+                        </div>
+                        <span class="credit-buy-total">Total: {{ tool.display_credit_price|floatformat:2 }} {{ tool.display_currency }}</span>
+                    </form>
+                {% endif %}
+            {% elif tool.is_rentable or tool.supports_credits %}
+                <a class="button button-small home-order-login" href="{% url 'login' %}?next=%2F%23{{ tile_section }}-tool-{{ tool.id }}">Log in to order</a>
+            {% endif %}
+        </div>
+    </div>
+</dialog>

@@ -45,6 +45,26 @@ urlpatterns = [
         wallet_views.exchange_rate_manager,
         name='exchange_rate_manager',
     ),
+    path(
+        'admin-panel/payment-instructions/',
+        wallet_views.payment_instructions_manager,
+        name='payment_instructions_manager',
+    ),
+    path(
+        'admin-panel/manual-deposits/',
+        wallet_views.manual_deposit_manager,
+        name='manual_deposit_manager',
+    ),
+    path(
+        'admin-panel/manual-deposits/<uuid:claim_id>/review/',
+        wallet_views.review_manual_deposit,
+        name='review_manual_deposit',
+    ),
+    path(
+        'wallet/manual-deposits/claim/',
+        wallet_views.submit_manual_deposit_claim,
+        name='submit_manual_deposit_claim',
+    ),
     path('wallet/add-funds/', wallet_views.add_funds, name='add_funds'),
     path(
         'wallet/payment/<uuid:reference>/',

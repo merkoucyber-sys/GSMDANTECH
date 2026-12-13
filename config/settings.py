@@ -33,6 +33,7 @@ if not SECRET_KEY:
         'Set DANTECH_SECRET_KEY in the environment or local .env file.'
     )
 TOOL_CREDENTIALS_ENCRYPTION_KEY = os.environ.get('DANTECH_CREDENTIALS_KEY', '')
+PLATFORM_OWNER_EMAIL = os.environ.get('DANTECH_PLATFORM_OWNER_EMAIL', '').strip()
 PAYMENT_MODE = os.environ.get('DANTECH_PAYMENT_MODE', 'sandbox').lower()
 PAYMENT_PUBLIC_URL = os.environ.get('DANTECH_PUBLIC_URL', '').rstrip('/')
 PAYMENT_KES_PER_USDT = os.environ.get(

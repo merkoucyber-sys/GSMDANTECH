@@ -362,7 +362,7 @@ def _start_binance(payment):
     checkout_url = response.get("checkoutUrl") or response.get("universalUrl")
     if not isinstance(checkout_url, str) or not checkout_url:
         raise PaymentProviderError("Binance Pay did not return a checkout link.")
-    qr_code_url = response.get("qrCodeLink") or ""
+    qr_code_url = response.get("qrcodeLink") or response.get("qrCodeLink") or ""
     parsed_qr_url = urlparse(qr_code_url) if isinstance(qr_code_url, str) else None
     if (
         parsed_qr_url is None

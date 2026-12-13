@@ -5,13 +5,27 @@ from urllib.parse import urlparse
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
+from django.db import IntegrityError, transaction
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from .forms import AddFundsForm, ExchangeRateForm
-from .models import ExchangeRate, Payment, Wallet
+from .forms import (
+    AddFundsForm,
+    ExchangeRateForm,
+    ManualDepositClaimForm,
+    PaymentInstructionsForm,
+    available_manual_methods,
+)
+from .models import (
+    ExchangeRate,
+    ManualDepositClaim,
+    Payment,
+    PaymentInstructions,
+    Wallet,
+)
 from .currencies import convert_usdt, display_rates, exchange_rate_for
 from .payments import (
     PaymentProviderError,
@@ -29,16 +43,28 @@ from .payments import (
     verify_paypal_order,
     verify_paypal_webhook,
 )
+from .services import (
+    approve_manual_deposit_claim,
+    reject_manual_deposit_claim,
+)
 
 
 @login_required
 def wallet(request):
     wallet = Wallet.objects.get_or_create(user=request.user)[0]
-    display_currency = getattr(request.user, "display_currency", "USDT")
-    if request.user.role != "reseller":
-        display_currency = "USDT"
+    payment_instructions = PaymentInstructions.objects.filter(pk=1).first()
+    manual_methods = available_manual_methods(payment_instructions)
+    display_currency = request.user.display_currency
     transactions = wallet.transactions.all()[:20]
     payments = wallet.payments.all()[:10]
+    paybill_payment = None
+    paybill_reference = request.GET.get("paybill")
+    if paybill_reference:
+        paybill_payment = wallet.payments.filter(
+            reference=paybill_reference,
+            provider=Payment.Provider.MPESA_PAYBILL,
+            status__in=(Payment.Status.PENDING, Payment.Status.COMPLETED),
+        ).first()
     return render(request, "wallet/wallet.html", {
         "wallet": wallet,
         "display_currency": display_currency,
@@ -46,9 +72,126 @@ def wallet(request):
         "display_rates": display_rates(),
         "transactions": transactions,
         "payments": payments,
+        "paybill_payment": paybill_payment,
         "form": AddFundsForm(),
         "mpesa_shortcode": settings.MPESA_SHORTCODE,
+        "payment_instructions": payment_instructions,
+        "manual_methods": manual_methods,
+        "manual_form": ManualDepositClaimForm(
+            payment_instructions=payment_instructions,
+        ),
+        "manual_deposit_claims": wallet.manual_deposit_claims.all()[:10],
     })
+
+
+@user_passes_test(lambda user: user.is_active and user.is_staff, login_url="login")
+def payment_instructions_manager(request):
+    instructions, _ = PaymentInstructions.objects.get_or_create(pk=1)
+    if request.method == "POST":
+        form = PaymentInstructionsForm(request.POST, instance=instructions)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Customer payment details were saved.")
+            return redirect("payment_instructions_manager")
+    else:
+        form = PaymentInstructionsForm(instance=instructions)
+    return render(request, "wallet/payment_instructions_manager.html", {
+        "form": form,
+    })
+
+
+@user_passes_test(lambda user: user.is_active and user.is_staff, login_url="login")
+def manual_deposit_manager(request):
+    claims = ManualDepositClaim.objects.select_related(
+        "wallet__user",
+        "reviewed_by",
+    )
+    return render(request, "wallet/manual_deposit_manager.html", {
+        "pending_claims": claims.filter(
+            status=ManualDepositClaim.Status.PENDING,
+        )[:100],
+        "recent_claims": claims.exclude(
+            status=ManualDepositClaim.Status.PENDING,
+        )[:50],
+    })
+
+
+@user_passes_test(lambda user: user.is_active and user.is_staff, login_url="login")
+@require_POST
+def review_manual_deposit(request, claim_id):
+    claim = get_object_or_404(ManualDepositClaim, reference=claim_id)
+    action = request.POST.get("action")
+    if action == "approve":
+        changed = approve_manual_deposit_claim(claim.pk, request.user)
+        if changed:
+            messages.success(
+                request,
+                f"Claim {claim.reference} was approved and "
+                f"{claim.amount} USDT was credited.",
+            )
+        else:
+            messages.warning(request, "This claim has already been reviewed.")
+    elif action == "reject":
+        changed = reject_manual_deposit_claim(
+            claim.pk,
+            request.user,
+            request.POST.get("review_note", ""),
+        )
+        if changed:
+            messages.success(request, f"Claim {claim.reference} was rejected.")
+        else:
+            messages.warning(request, "This claim has already been reviewed.")
+    else:
+        messages.error(request, "Choose approve or reject.")
+    return redirect("manual_deposit_manager")
+
+
+@login_required
+@require_POST
+def submit_manual_deposit_claim(request):
+    instructions = PaymentInstructions.objects.filter(pk=1).first()
+    form = ManualDepositClaimForm(
+        request.POST,
+        payment_instructions=instructions,
+    )
+    if not form.is_valid():
+        errors = " ".join(
+            error
+            for field_errors in form.errors.values()
+            for error in field_errors
+        )
+        messages.error(request, errors or "Check the payment claim and try again.")
+        return redirect("wallet")
+
+    wallet = Wallet.objects.get_or_create(user=request.user)[0]
+    method = form.cleaned_data["method"]
+    transaction_reference = form.cleaned_data["transaction_reference"]
+    try:
+        with transaction.atomic():
+            claim = ManualDepositClaim.objects.create(
+                wallet=wallet,
+                method=method,
+                amount=form.cleaned_data["amount"],
+                transaction_reference=transaction_reference,
+            )
+    except IntegrityError:
+        if not ManualDepositClaim.objects.filter(
+            method=method,
+            transaction_reference=transaction_reference,
+        ).exists():
+            raise
+        messages.error(
+            request,
+            "That payment reference has already been submitted for review.",
+        )
+        return redirect("wallet")
+
+    messages.success(
+        request,
+        f"Deposit claim {claim.reference} was submitted. "
+        "Your wallet will be credited only after staff verify the transfer.",
+    )
+    return redirect("wallet")
 
 
 @user_passes_test(lambda user: user.is_active and user.is_staff, login_url="login")
@@ -139,15 +282,13 @@ def add_funds(request):
         return redirect(payment.checkout_url)
 
     if payment.provider == Payment.Provider.MPESA_STK:
-        messages.success(
-            request,
-            "M-Pesa STK Push sent. Your wallet will be credited when payment is confirmed.",
-        )
+        return redirect("payment_detail", reference=payment.reference)
     elif payment.provider == Payment.Provider.MPESA_PAYBILL:
         messages.success(
             request,
-            "Paybill instructions are shown below. Your wallet will be credited automatically after confirmation.",
+            "Use the Paybill instructions to complete your payment. Your wallet will be credited after confirmation.",
         )
+        return redirect(f"{reverse('wallet')}?paybill={payment.reference}")
     return redirect("wallet")
 
 
@@ -160,8 +301,11 @@ def payment_detail(request, reference):
         provider__in=(
             Payment.Provider.BINANCE_PAY,
             Payment.Provider.PAYPAL,
+            Payment.Provider.MPESA_STK,
         ),
     )
+    if payment.provider == Payment.Provider.MPESA_STK:
+        return render(request, "wallet/stk_payment.html", {"payment": payment})
     return render(request, "wallet/binance_payment.html", {"payment": payment})
 
 
@@ -174,13 +318,14 @@ def payment_status(request, reference):
         provider__in=(
             Payment.Provider.BINANCE_PAY,
             Payment.Provider.PAYPAL,
+            Payment.Provider.MPESA_STK,
         ),
     )
     if payment.status == Payment.Status.PENDING:
         try:
             if payment.provider == Payment.Provider.BINANCE_PAY:
                 verify_binance(payment)
-            else:
+            elif payment.provider == Payment.Provider.PAYPAL:
                 verify_paypal_order(payment, payment.provider_reference)
         except (PaymentSetupError, PaymentProviderError) as error:
             return JsonResponse(

@@ -1,4 +1,5 @@
 from decimal import Decimal
+import uuid
 
 from django.conf import settings
 from django.db import models
@@ -125,3 +126,79 @@ class Payment(models.Model):
 
     def __str__(self):
         return f"{self.provider}: {self.reference} ({self.status})"
+
+
+class PaymentInstructions(models.Model):
+    bank_name = models.CharField(max_length=100, blank=True)
+    bank_account_name = models.CharField(max_length=100, blank=True)
+    bank_account_number = models.CharField(max_length=64, blank=True)
+    bank_instructions = models.TextField(blank=True)
+    mpesa_paybill_number = models.CharField(max_length=32, blank=True)
+    mpesa_till_number = models.CharField(max_length=32, blank=True)
+    mpesa_instructions = models.TextField(blank=True)
+    paypal_email = models.EmailField(blank=True)
+    paypal_instructions = models.TextField(blank=True)
+    binance_pay_id = models.CharField(max_length=100, blank=True)
+    binance_instructions = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "payment instructions"
+        verbose_name_plural = "payment instructions"
+
+    def __str__(self):
+        return "Customer payment instructions"
+
+
+class ManualDepositClaim(models.Model):
+    class Method(models.TextChoices):
+        BANK = "bank", "Bank transfer"
+        MPESA = "mpesa", "M-Pesa"
+        PAYPAL = "paypal", "PayPal"
+        BINANCE_PAY = "binance_pay", "Binance Pay"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending review"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+
+    wallet = models.ForeignKey(
+        Wallet,
+        on_delete=models.CASCADE,
+        related_name="manual_deposit_claims",
+    )
+    reference = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    method = models.CharField(max_length=16, choices=Method.choices)
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("1.00"))],
+    )
+    transaction_reference = models.CharField(max_length=128)
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_manual_deposit_claims",
+    )
+    review_note = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("method", "transaction_reference"),
+                name="wallet_unique_manual_deposit_reference",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.get_method_display()}: {self.amount} ({self.status})"

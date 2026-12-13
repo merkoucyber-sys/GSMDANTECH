@@ -10,6 +10,7 @@ from .forms import AccountForm, EmailOrUsernameAuthenticationForm, RegistrationF
 from marketplace.models import (
     CreditBalance,
     Rental,
+    Supplier,
     SupplierOffer,
     ToolAccessAccount,
     ToolProduct,
@@ -24,34 +25,56 @@ from wallet.currencies import convert_usdt
 
 
 def home(request):
-    if request.user.is_authenticated:
-        return redirect("admin_dashboard" if request.user.is_staff else "dashboard")
-    catalog_tools = tool_catalog_for_user(request.user)
-    tools = [
-        tool for tool in catalog_tools
+    if request.user.is_staff:
+        return redirect("admin_dashboard")
+
+    tools = tool_catalog_for_user(request.user)
+    rental_tools = [
+        tool for tool in tools
         if tool.is_rentable and not tool.is_server_service
     ]
-    server_service_tools = [
-        tool for tool in catalog_tools
+    activation_tools = [
+        tool for tool in tools
         if tool.supports_credits and tool.is_server_service
     ]
-    tools_by_category = {}
-    for tool in tools:
-        tools_by_category.setdefault(tool.category, []).append(tool)
-    supplier_offers = SupplierOffer.objects.filter(
-        is_active=True,
-        supplier__is_active=True,
-    ).select_related("supplier")
+    featured_tools = [
+        tool for tool in rental_tools
+        if tool.is_frequently_bought
+    ] or rental_tools[:9]
+    recent_tools = sorted(tools, key=lambda tool: tool.pk, reverse=True)[:9]
+    display_currency = getattr(request.user, "display_currency", "USDT")
+    supplier_offers = list(
+        SupplierOffer.objects.filter(
+            is_active=True,
+            supplier__is_active=True,
+        ).select_related("supplier").order_by("-pk")[:9]
+    )
+    activation_offers = [
+        offer for offer in supplier_offers
+        if offer.offer_type != SupplierOffer.OfferType.RENTAL
+    ]
+    for offer in supplier_offers:
+        offer.display_price = convert_usdt(offer.price, display_currency)
+
+    wallet = None
+    display_wallet_balance = None
+    if request.user.is_authenticated:
+        wallet = Wallet.objects.get_or_create(user=request.user)[0]
+        display_wallet_balance = convert_usdt(wallet.balance, display_currency)
+
     return render(request, "home.html", {
-        "tools": tools,
-        "server_service_tools": server_service_tools,
-        "tool_categories": [
-            {"name": category, "tools": tools_by_category[category]}
-            for category in sorted(tools_by_category, key=str.casefold)
-        ],
-        "activation_offers": supplier_offers.filter(
-            offer_type=SupplierOffer.OfferType.ACTIVATION,
-        ).order_by("price", "name"),
+        "display_currency": display_currency,
+        "display_wallet_balance": display_wallet_balance,
+        "featured_tools": featured_tools,
+        "activation_tools": activation_tools,
+        "recent_tools": recent_tools,
+        "rental_tools": rental_tools,
+        "supplier_offers": supplier_offers,
+        "activation_offers": activation_offers,
+        "suppliers": Supplier.objects.filter(
+            is_active=True,
+            offers__is_active=True,
+        ).distinct(),
     })
 
 
@@ -125,11 +148,7 @@ def dashboard(request):
     expire_tool_accounts()
     tools = tool_catalog_for_user(request.user)
     wallet = Wallet.objects.get_or_create(user=request.user)[0]
-    display_currency = (
-        request.user.display_currency
-        if request.user.role == "reseller"
-        else "USDT"
-    )
+    display_currency = request.user.display_currency
     balances = {
         balance.product_id: balance.balance
         for balance in CreditBalance.objects.filter(user=request.user)

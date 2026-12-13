@@ -32,11 +32,7 @@ def unexpired_rental_query():
 
 def tool_catalog_for_user(user):
     products = list(ToolProduct.objects.filter(is_active=True).select_related("supplier"))
-    display_currency = (
-        getattr(user, "display_currency", "USDT")
-        if getattr(user, "role", None) == "reseller"
-        else "USDT"
-    )
+    display_currency = getattr(user, "display_currency", "USDT")
     balances = {}
     reseller_prices = {}
     if user.is_authenticated:

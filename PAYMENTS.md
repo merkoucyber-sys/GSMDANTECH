@@ -16,8 +16,11 @@ PayPal and Binance Pay deposits use an owner-only waiting page that checks provi
 | `DANTECH_PUBLIC_URL` | Public HTTPS origin; provider callbacks cannot reach localhost |
 | `DANTECH_KES_PER_USDT` | Operator-maintained KES per USDT rate used for M-Pesa and Visa charges; rounded to whole KES |
 | `DANTECH_CREDENTIALS_KEY` | Fernet key used to encrypt supplier API credentials and shared tool-account credentials at rest |
+| `DANTECH_PLATFORM_OWNER_EMAIL` | Email of the active superuser whose wallet receives platform tool-sale income; required when more than one active superuser exists |
 
 `DANTECH_KES_PER_USD` remains a fallback for existing deployments. Configure the up-to-date KES/USDT rate; the application does not currently fetch FX rates automatically.
+
+Platform sale income from rentals, credit purchases, and activations is credited to the configured superuser's wallet. If this setting is blank, the app continues to use the sole active superuser; if multiple active superusers exist, set this to the intended recipient's email to avoid routing funds ambiguously.
 
 ## M-Pesa STK Push and Paybill
 
@@ -39,6 +42,8 @@ On the first Paybill deposit, the app registers its validation and confirmation 
 * `https://<your-domain>/wallet/webhooks/mpesa/paybill/`
 
 M-Pesa callback URLs include the configured callback token. Keep it secret and use HTTPS.
+
+For each Paybill deposit, the configured shortcode is shown as the business number, and the app generates a unique account reference shown as the account number. Customers should use the amount and both numbers displayed in the Paybill instructions dialog; the account reference is matched automatically to the customer's pending deposit.
 
 ## Visa / card via Flutterwave
 
@@ -67,6 +72,12 @@ Webhook URL:
 `https://<your-domain>/wallet/webhooks/paypal/`
 
 PayPal charges USD and the wallet receives the same numeric amount in USDT. The app verifies webhook signatures and completed orders on the server.
+
+## Manual deposit instructions and review
+
+Staff can use **Payment details** in the admin panel to maintain bank account details, M-Pesa Paybill/Till numbers, a PayPal receiving email, and a Binance Pay recipient ID. These values are shown to signed-in customers as manual payment instructions; do not enter API keys or secrets there.
+
+Customers submit the USDT amount they expect to receive and the provider's transfer reference. Claims remain pending until staff independently confirm the transfer in the receiving account and approve it from **Deposit claims**. Approval credits the wallet once and records a deposit transaction. A customer-entered transaction ID is not proof of payment, and manual transfers do not trigger automatic callbacks.
 
 ## Reseller prices and supplier integration
 

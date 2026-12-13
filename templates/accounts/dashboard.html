@@ -3,7 +3,8 @@
 {% block title %}Dashboard — GSMDANTECH{% endblock %}
 
 {% block content %}
-<div class="dashboard-shell tool-marketplace-shell">
+<div class="dashboard-shell tool-marketplace-shell customer-portal">
+    {% include "partials/customer_nav.html" %}
     <aside class="sidebar" id="dashboard-sidebar">
         <a class="brand" href="{% url 'dashboard' %}">
             <span class="brand-mark">G</span><span>GSMDANTECH</span>

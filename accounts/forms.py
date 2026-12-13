@@ -92,7 +92,7 @@ class RegistrationForm(forms.ModelForm):
 class AccountForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if self.instance.role == User.Role.RESELLER:
+        if self.instance.role in (User.Role.CLIENT, User.Role.RESELLER):
             currency_names = dict(User.DisplayCurrency.choices)
             self.fields["display_currency"] = forms.ChoiceField(
                 choices=[
@@ -126,7 +126,7 @@ class AccountForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
-        if self.instance.role != User.Role.RESELLER:
+        if self.instance.role not in (User.Role.CLIENT, User.Role.RESELLER):
             cleaned_data.pop("display_currency", None)
         return cleaned_data
 

@@ -93,6 +93,7 @@ def rental_history(request):
                 else rental.get_process_status_display()
             ),
             "order_id": rental.order_reference or f"RENTAL-{rental.pk}",
+            "quantity": 1,
             "details": (
                 rental.get_status_display()
                 if rental.status == Rental.Status.COMPLETED
@@ -129,6 +130,7 @@ def rental_history(request):
             "status": status,
             "status_label": status_label,
             "order_id": order.reference,
+            "quantity": None,
             "details": order.reference,
             "amount": order.amount,
             "rental": None,
@@ -162,11 +164,7 @@ def tool_catalog(request):
             SupplierOffer.OfferType.CREDITS,
         ),
     ).select_related("supplier")
-    display_currency = (
-        getattr(request.user, "display_currency", "USDT")
-        if request.user.role == "reseller"
-        else "USDT"
-    )
+    display_currency = request.user.display_currency
     wallet = Wallet.objects.get_or_create(user=request.user)[0]
     supplier_rate = exchange_rate_for(display_currency)
     if supplier_rate is None:

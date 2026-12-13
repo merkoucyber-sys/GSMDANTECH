@@ -29,7 +29,10 @@ from marketplace.suppliers import SupplierAdapterUnavailable, supplier_adapters
 from wallet.models import ExchangeRate, Transaction
 
 
-@override_settings(TOOL_CREDENTIALS_ENCRYPTION_KEY=Fernet.generate_key().decode("ascii"))
+@override_settings(
+    TOOL_CREDENTIALS_ENCRYPTION_KEY=Fernet.generate_key().decode("ascii"),
+    PLATFORM_OWNER_EMAIL="platform-owner@example.com",
+)
 class ToolMarketplaceTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(
@@ -84,6 +87,56 @@ class ToolMarketplaceTests(TestCase):
         self.assertContains(response, 'class="dashboard-shell tool-marketplace-shell"')
         self.assertContains(response, 'name="customer_email"')
         self.assertContains(response, "Registered service email")
+
+    def test_homepage_opens_order_dialogs_for_rent_credit_and_activation(self):
+        response = self.client.get(reverse("home"))
+        activation = SupplierOffer.objects.filter(
+            offer_type=SupplierOffer.OfferType.ACTIVATION,
+            is_active=True,
+        ).first()
+
+        self.assertIsNotNone(activation)
+        self.assertContains(
+            response,
+            f'action="{reverse("rent_tool", args=[self.amt.pk])}"',
+        )
+        self.assertContains(
+            response,
+            f'action="{reverse("buy_credits", args=[self.amt.pk])}"',
+        )
+        self.assertContains(
+            response,
+            f'action="{reverse("buy_supplier_offer", args=[activation.pk])}"',
+        )
+        self.assertContains(
+            response,
+            f'data-order-dialog-open="home-order-tool-featured-{self.amt.pk}"',
+        )
+        self.assertContains(
+            response,
+            f'id="home-order-tool-featured-{self.amt.pk}"',
+        )
+        self.assertContains(
+            response,
+            f'data-order-dialog-open="home-order-offer-activations-{activation.pk}"',
+        )
+        self.assertContains(response, 'class="order-detail-dialog home-order-dialog"')
+        self.assertNotContains(response, "home-product-entry")
+        self.assertContains(response, "Rent for")
+        self.assertContains(response, "Buy credits")
+        self.assertContains(response, "Activate")
+        self.assertContains(response, 'name="next" value="/"')
+
+        rent_response = self.client.post(
+            reverse("rent_tool", args=[self.amt.pk]),
+            {"next": reverse("home")},
+        )
+        self.assertEqual(rent_response.status_code, 302)
+        self.assertEqual(rent_response["Location"], reverse("home"))
+        self.assertContains(
+            self.client.get(reverse("home")),
+            "insufficient wallet balance",
+        )
 
     def test_reseller_specific_prices_are_displayed_and_charged(self):
         reseller = get_user_model().objects.create_user(
@@ -325,6 +378,48 @@ class ToolMarketplaceTests(TestCase):
         form.save()
         self.user.refresh_from_db()
         self.assertEqual(self.user.display_currency, "UGX")
+
+    def test_client_currency_preference_converts_prices_and_wallet_balance(self):
+        ExchangeRate.objects.create(
+            currency=ExchangeRate.Currency.KES,
+            units_per_usdt=Decimal("150.000000"),
+        )
+        self.wallet.balance = Decimal("10.00")
+        self.wallet.save(update_fields=["balance"])
+
+        profile = self.client.get(reverse("account"))
+        self.assertContains(profile, "Display currency")
+        response = self.client.post(
+            reverse("account"),
+            {
+                "first_name": "",
+                "last_name": "",
+                "email": self.user.email,
+                "phone_number": "",
+                "display_currency": "KES",
+            },
+        )
+
+        self.assertRedirects(response, reverse("account"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.display_currency, "KES")
+
+        home = self.client.get(reverse("home"))
+        self.assertContains(home, "75.00 KES")
+        self.assertContains(home, "1500.00 KES")
+
+        dashboard = self.client.get(reverse("dashboard"))
+        self.assertContains(dashboard, "1500.00 KES")
+        self.assertContains(dashboard, "75.00 KES")
+
+        catalog = self.client.get(reverse("tool_catalog"))
+        self.assertContains(catalog, "75.00 KES")
+        self.assertEqual(catalog.context["display_currency"], "KES")
+
+        wallet = self.client.get(reverse("wallet"))
+        self.assertContains(wallet, "1500.00")
+        self.assertContains(wallet, "<small>KES</small>")
+        self.assertEqual(wallet.context["display_balance"], Decimal("1500.00"))
 
     def test_staff_can_update_exchange_rate_in_admin_panel(self):
         self.client.force_login(self.platform_owner)
@@ -659,9 +754,8 @@ class ToolMarketplaceTests(TestCase):
         self.assertContains(response, "3.25 USDT")
         self.assertContains(response, "1 day")
         self.assertContains(response, "2.50 USDT")
-        self.assertContains(response, "Tools available to rent")
-        self.assertContains(response, "Rent for 1 day")
-        self.assertContains(response, "Orders open when an unassigned tool account is in stock.")
+        self.assertContains(response, "BEST SELLING")
+        self.assertContains(response, "Unavailable")
         self.assertNotContains(response, "Hidden Header Tool")
 
     def test_customer_catalog_requires_an_account(self):
@@ -862,6 +956,26 @@ class ToolMarketplaceTests(TestCase):
         self.assertContains(access, "demo-password")
         self.assertContains(access, f'data-copy-value="{transaction.reference}"')
         self.assertIn("no-store", access.headers["Cache-Control"])
+
+    def test_renting_with_multiple_superusers_credits_configured_owner(self):
+        other_admin = get_user_model().objects.create_superuser(
+            username="secondary-admin",
+            email="secondary-admin@example.com",
+            password="Zebra!Safe432",
+        )
+        self.wallet.balance = Decimal("2.00")
+        self.wallet.save()
+
+        response = self.client.post(
+            reverse("rent_tool", args=[self.amt.pk]),
+            {"days": "1", "next": reverse("dashboard")},
+        )
+
+        self.assertRedirects(response, reverse("dashboard"))
+        self.platform_owner.wallet.refresh_from_db()
+        other_admin.wallet.refresh_from_db()
+        self.assertEqual(self.platform_owner.wallet.balance, Decimal("0.50"))
+        self.assertEqual(other_admin.wallet.balance, Decimal("0.00"))
 
     def test_rental_duration_controls_price_and_expiration(self):
         from datetime import timedelta
@@ -1380,9 +1494,11 @@ class ToolMarketplaceTests(TestCase):
         response = self.client.get(reverse("rental_history"))
 
         self.assertContains(response, "Two AMT Tool credits")
-        self.assertContains(response, "class=\"status-badge process-pending\">In progress")
-        self.assertContains(response, "class=\"status-badge process-cancelled\">Cancelled")
-        self.assertContains(response, "class=\"status-badge process-failed\">Failed")
+        self.assertContains(response, "class=\"order-status-pill process-pending\">In progress")
+        self.assertContains(response, "class=\"order-status-pill process-cancelled\">Cancelled")
+        self.assertContains(response, "class=\"order-status-pill process-failed\">Failed")
+        self.assertContains(response, 'id="order-history-search"')
+        self.assertContains(response, 'class="order-detail-dialog"')
         self.assertContains(response, "Cancelled by an administrator.")
 
     def test_successful_credit_order_message_links_to_activity_history(self):

@@ -5,11 +5,85 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.contrib.messages import get_messages
+from django.core.exceptions import ImproperlyConfigured
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from .models import ExchangeRate, Payment, Transaction, Wallet
+from .models import (
+    ExchangeRate,
+    ManualDepositClaim,
+    Payment,
+    PaymentInstructions,
+    Transaction,
+    Wallet,
+)
 from .payments import _create_payment, verify_binance
+from .services import record_platform_sale
+
+
+class PlatformSaleAccountingTests(TestCase):
+    def create_superuser(self, username, email):
+        return get_user_model().objects.create_superuser(
+            username=username,
+            email=email,
+            password="Zebra!Safe432",
+        )
+
+    @override_settings(PLATFORM_OWNER_EMAIL="")
+    def test_single_superuser_receives_sales_without_explicit_configuration(self):
+        owner = self.create_superuser("sales-owner", "sales-owner@example.com")
+
+        sale = record_platform_sale(
+            Decimal("12.50"),
+            "Tool rental",
+            "rental-123",
+        )
+
+        owner.wallet.refresh_from_db()
+        self.assertEqual(owner.wallet.balance, Decimal("12.50"))
+        self.assertEqual(sale.wallet_id, owner.wallet.pk)
+
+    @override_settings(PLATFORM_OWNER_EMAIL="sales-owner@example.com")
+    def test_configured_superuser_receives_sales_with_multiple_admins(self):
+        owner = self.create_superuser("sales-owner", "sales-owner@example.com")
+        self.create_superuser("other-admin", "other-admin@example.com")
+
+        sale = record_platform_sale(
+            Decimal("12.50"),
+            "Tool rental",
+            "rental-456",
+        )
+
+        self.assertEqual(sale.wallet_id, owner.wallet.pk)
+
+    @override_settings(PLATFORM_OWNER_EMAIL="")
+    def test_multiple_superusers_require_an_explicit_sales_recipient(self):
+        self.create_superuser("sales-owner", "sales-owner@example.com")
+        self.create_superuser("other-admin", "other-admin@example.com")
+
+        with self.assertRaisesMessage(
+            ImproperlyConfigured,
+            "DANTECH_PLATFORM_OWNER_EMAIL",
+        ):
+            record_platform_sale(
+                Decimal("12.50"),
+                "Tool rental",
+                "rental-789",
+            )
+
+    @override_settings(PLATFORM_OWNER_EMAIL="missing@example.com")
+    def test_configured_sales_recipient_must_be_an_active_superuser(self):
+        self.create_superuser("sales-owner", "sales-owner@example.com")
+
+        with self.assertRaisesMessage(
+            ImproperlyConfigured,
+            "must match an active superuser",
+        ):
+            record_platform_sale(
+                Decimal("12.50"),
+                "Tool rental",
+                "rental-999",
+            )
 
 
 class PaymentConfirmationTests(TestCase):
@@ -37,17 +111,24 @@ class PaymentConfirmationTests(TestCase):
         response = self.client.get(reverse("wallet"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'class="dashboard-shell tool-marketplace-shell"')
+        self.assertContains(
+            response,
+            'class="dashboard-shell tool-marketplace-shell customer-portal"',
+        )
         self.assertContains(response, 'class="wallet-header-balance"')
         self.assertNotContains(response, 'class="balance-card"')
         self.assertContains(response, "Place an order")
         self.assertContains(response, "M-Pesa STK Push")
+        self.assertContains(response, "payment-brand-mpesa_stk")
+        self.assertContains(response, "Approve the secure prompt on your phone")
         self.assertContains(response, "M-Pesa Paybill")
         self.assertContains(response, "Visa / Card")
         self.assertContains(response, "Binance Pay")
         self.assertContains(response, "PayPal")
         self.assertContains(response, "Amount (USDT)")
         self.assertContains(response, "USDT")
+        self.assertContains(response, 'id="payment-method-dialog"')
+        self.assertContains(response, "Choose payment method")
         self.assertContains(response, 'data-copy-value="DCH1234ABCD"')
         Transaction.objects.create(
             wallet=self.wallet,
@@ -121,10 +202,13 @@ class PaymentConfirmationTests(TestCase):
             },
         )
 
-        self.assertRedirects(response, reverse("wallet"))
         payment = Payment.objects.filter(
             provider=Payment.Provider.MPESA_PAYBILL
         ).exclude(pk=self.payment.pk).get()
+        self.assertRedirects(
+            response,
+            f"{reverse('wallet')}?paybill={payment.reference}",
+        )
         self.wallet.refresh_from_db()
         self.assertEqual(payment.status, Payment.Status.PENDING)
         self.assertEqual(payment.charge_amount, Decimal("1300"))
@@ -133,6 +217,23 @@ class PaymentConfirmationTests(TestCase):
         self.assertEqual(registration_payload["ResponseType"], "Cancelled")
         self.assertIn("validate", registration_payload["ValidationURL"])
         self.assertIn("callback-secret", registration_payload["ConfirmationURL"])
+
+    @override_settings(MPESA_SHORTCODE="603123")
+    def test_paybill_instruction_dialog_shows_business_and_account_numbers(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            reverse("wallet"),
+            {"paybill": self.payment.reference},
+        )
+
+        self.assertContains(response, 'id="paybill-instructions-dialog"')
+        self.assertContains(response, 'data-open-on-load')
+        self.assertContains(response, "Business number")
+        self.assertContains(response, 'data-copy-value="603123"')
+        self.assertContains(response, "Account number")
+        self.assertContains(response, 'data-copy-value="DCH1234ABCD"')
+        self.assertContains(response, "KES 1300")
 
     @override_settings(
         PAYMENT_KES_PER_USDT="130",
@@ -168,14 +269,43 @@ class PaymentConfirmationTests(TestCase):
             },
         )
 
-        self.assertRedirects(response, reverse("wallet"))
         payment = Payment.objects.get(provider=Payment.Provider.MPESA_STK)
+        self.assertRedirects(
+            response,
+            reverse("payment_detail", args=(payment.reference,)),
+        )
+        checkout = self.client.get(
+            reverse("payment_detail", args=(payment.reference,)),
+        )
+        self.assertContains(checkout, "M-Pesa STK Push")
+        self.assertContains(checkout, "254712345678")
+        self.assertContains(checkout, "KES 1300")
         self.wallet.refresh_from_db()
         self.assertEqual(payment.status, Payment.Status.PENDING)
         self.assertEqual(payment.charge_amount, Decimal("1300"))
         self.assertEqual(payment.phone_number, "254712345678")
         self.assertEqual(self.wallet.balance, Decimal("0.00"))
         self.assertEqual(request_json.call_count, 2)
+
+    def test_stk_status_endpoint_reports_callback_status(self):
+        payment = Payment.objects.create(
+            wallet=self.wallet,
+            reference="24f71eb4-6a95-45e0-8c3a-a9fb431e61c2",
+            account_reference="STK1234ABCD",
+            provider=Payment.Provider.MPESA_STK,
+            amount=Decimal("10.00"),
+            charge_amount=Decimal("1300.00"),
+            charge_currency="KES",
+            phone_number="254712345678",
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            reverse("payment_status", args=(payment.reference,)),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": Payment.Status.PENDING})
 
     @override_settings(MPESA_CALLBACK_TOKEN="callback-secret", MPESA_SHORTCODE="123456")
     def test_paybill_callback_credits_once(self):
@@ -204,6 +334,8 @@ class PaymentConfirmationTests(TestCase):
         self.payment.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("10.00"))
         self.assertEqual(self.payment.status, Payment.Status.COMPLETED)
+
+
         self.assertEqual(
             Transaction.objects.filter(
                 wallet=self.wallet,
@@ -304,7 +436,7 @@ class PaymentConfirmationTests(TestCase):
                 return {
                     "prepayId": "prepay-123",
                     "checkoutUrl": "https://pay.binance.com/en/checkout/test",
-                    "qrCodeLink": "https://qr.binance.com/en/checkout/test.png",
+                    "qrcodeLink": "https://qr.binance.com/en/checkout/test.png",
                 }
             return {
                 "merchantTradeNo": payload["merchantTradeNo"],
@@ -344,6 +476,10 @@ class PaymentConfirmationTests(TestCase):
         )
         checkout_page = self.client.get(detail_url)
         self.assertContains(checkout_page, "Scan this QR code")
+        self.assertContains(
+            checkout_page,
+            f'src="{payment.qr_code_url}"',
+        )
         self.assertContains(
             checkout_page,
             f'data-copy-value="{payment.account_reference}"',
@@ -520,3 +656,143 @@ class PaymentConfirmationTests(TestCase):
         self.payment.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("10.00"))
         self.assertEqual(self.payment.status, Payment.Status.COMPLETED)
+
+
+class ManualDepositClaimTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username="manualcustomer",
+            email="manualcustomer@example.com",
+            password="Zebra!Safe432",
+        )
+        self.staff = User.objects.create_user(
+            username="paymentstaff",
+            email="paymentstaff@example.com",
+            password="Zebra!Safe433",
+            is_staff=True,
+        )
+        self.wallet = Wallet.objects.get_or_create(user=self.user)[0]
+        self.instructions = PaymentInstructions.objects.create(
+            bank_name="Example Bank",
+            bank_account_name="Example Trading",
+            bank_account_number="123456789",
+            mpesa_paybill_number="123456",
+            paypal_email="payments@example.com",
+            binance_pay_id="987654321",
+        )
+
+    def test_staff_can_configure_details_displayed_on_customer_wallet(self):
+        self.client.force_login(self.staff)
+        response = self.client.post(
+            reverse("payment_instructions_manager"),
+            {
+                "bank_name": "Updated Bank",
+                "bank_account_name": "Updated Account",
+                "bank_account_number": "987654321",
+                "bank_instructions": "Use your username as the transfer note.",
+                "mpesa_paybill_number": "654321",
+                "mpesa_till_number": "",
+                "mpesa_instructions": "",
+                "paypal_email": "wallet@example.com",
+                "paypal_instructions": "",
+                "binance_pay_id": "1122334455",
+                "binance_instructions": "Pay USDT using Binance Pay.",
+            },
+        )
+
+        self.assertRedirects(response, reverse("payment_instructions_manager"))
+        self.instructions.refresh_from_db()
+        self.assertEqual(self.instructions.binance_pay_id, "1122334455")
+        self.client.force_login(self.user)
+        wallet_response = self.client.get(reverse("wallet"))
+        self.assertContains(wallet_response, "987654321")
+        self.assertContains(wallet_response, "654321")
+        self.assertContains(wallet_response, "wallet@example.com")
+        self.assertContains(wallet_response, "1122334455")
+
+    def test_manual_claim_stays_pending_until_staff_approves_and_credits_once(self):
+        self.client.force_login(self.user)
+        response = self.client.post(
+            reverse("submit_manual_deposit_claim"),
+            {
+                "method": ManualDepositClaim.Method.BINANCE_PAY,
+                "amount": "25.00",
+                "transaction_reference": "BINANCE-TRANSFER-001",
+            },
+        )
+
+        self.assertRedirects(response, reverse("wallet"))
+        claim = ManualDepositClaim.objects.get()
+        self.wallet.refresh_from_db()
+        self.assertEqual(claim.status, ManualDepositClaim.Status.PENDING)
+        self.assertEqual(self.wallet.balance, Decimal("0.00"))
+
+        self.client.force_login(self.staff)
+        review_url = reverse("review_manual_deposit", args=[claim.reference])
+        approved = self.client.post(review_url, {"action": "approve"})
+        self.assertRedirects(approved, reverse("manual_deposit_manager"))
+        claim.refresh_from_db()
+        self.wallet.refresh_from_db()
+        self.assertEqual(claim.status, ManualDepositClaim.Status.APPROVED)
+        self.assertEqual(claim.reviewed_by, self.staff)
+        self.assertEqual(self.wallet.balance, Decimal("25.00"))
+        self.assertEqual(
+            Transaction.objects.filter(
+                reference=f"MANUAL-{claim.reference.hex}",
+                transaction_type=Transaction.Type.DEPOSIT,
+            ).count(),
+            1,
+        )
+
+        self.client.post(review_url, {"action": "approve"})
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance, Decimal("25.00"))
+        self.assertEqual(
+            Transaction.objects.filter(reference=f"MANUAL-{claim.reference.hex}").count(),
+            1,
+        )
+
+    def test_rejected_claim_does_not_credit_wallet_and_duplicate_transfer_is_blocked(self):
+        claim = ManualDepositClaim.objects.create(
+            wallet=self.wallet,
+            method=ManualDepositClaim.Method.MPESA,
+            amount=Decimal("10.00"),
+            transaction_reference="MPESA123",
+        )
+        self.client.force_login(self.staff)
+        response = self.client.post(
+            reverse("review_manual_deposit", args=[claim.reference]),
+            {"action": "reject", "review_note": "Could not verify transfer."},
+        )
+
+        self.assertRedirects(response, reverse("manual_deposit_manager"))
+        claim.refresh_from_db()
+        self.wallet.refresh_from_db()
+        self.assertEqual(claim.status, ManualDepositClaim.Status.REJECTED)
+        self.assertEqual(claim.review_note, "Could not verify transfer.")
+        self.assertEqual(self.wallet.balance, Decimal("0.00"))
+
+        self.client.force_login(self.user)
+        duplicate = self.client.post(
+            reverse("submit_manual_deposit_claim"),
+            {
+                "method": ManualDepositClaim.Method.MPESA,
+                "amount": "10.00",
+                "transaction_reference": "MPESA123",
+            },
+        )
+        self.assertRedirects(duplicate, reverse("wallet"))
+        self.assertEqual(ManualDepositClaim.objects.count(), 1)
+
+    def test_regular_customer_cannot_open_admin_payment_pages(self):
+        self.client.force_login(self.user)
+
+        self.assertEqual(
+            self.client.get(reverse("payment_instructions_manager")).status_code,
+            302,
+        )
+        self.assertEqual(
+            self.client.get(reverse("manual_deposit_manager")).status_code,
+            302,
+        )

@@ -1,0 +1,49 @@
+<button
+    id="{{ tile_section }}-offer-{{ offer.id }}"
+    class="home-product-tile"
+    type="button"
+    data-order-dialog-open="home-order-offer-{{ tile_section }}-{{ offer.id }}"
+    aria-haspopup="dialog"
+    aria-controls="home-order-offer-{{ tile_section }}-{{ offer.id }}"
+>
+    <span class="home-product-image home-offer-image" aria-hidden="true">{{ offer.supplier.name|first|upper }}</span>
+    <span class="home-product-copy">
+        <strong>{{ offer.name }}</strong>
+        <small>{{ offer.supplier.name }} · {{ offer.duration }}</small>
+        <span class="home-product-tags">
+            <span>{{ offer.get_offer_type_display }}</span>
+            <span>Price {{ offer.display_price|floatformat:2 }} {{ display_currency }}</span>
+        </span>
+    </span>
+</button>
+
+<dialog
+    id="home-order-offer-{{ tile_section }}-{{ offer.id }}"
+    class="order-detail-dialog home-order-dialog"
+    aria-labelledby="home-order-offer-title-{{ tile_section }}-{{ offer.id }}"
+>
+    <div class="order-detail-panel home-order-dialog-panel">
+        <button class="order-detail-close" type="button" data-order-dialog-close aria-label="Close offer">×</button>
+        <h2 id="home-order-offer-title-{{ tile_section }}-{{ offer.id }}">{{ offer.name }}</h2>
+        <p class="order-detail-product">{{ offer.description }}</p>
+        <div class="home-product-tags home-order-prices">
+            <span>{{ offer.get_offer_type_display }} · {{ offer.duration }}</span>
+            <span>Price {{ offer.display_price|floatformat:2 }} {{ display_currency }}</span>
+        </div>
+        <div class="home-product-actions">
+            {% if offer.offer_type == "rental" %}
+                <p class="home-rental-unavailable">Supplier rentals are not available. Choose an owned tool to rent.</p>
+            {% elif request.user.is_authenticated %}
+                <form method="post" action="{% url 'buy_supplier_offer' offer.id %}" class="home-supplier-order-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="/">
+                    <label class="home-form-label" for="home-offer-email-{{ tile_section }}-{{ offer.id }}">Registered service email</label>
+                    <input id="home-offer-email-{{ tile_section }}-{{ offer.id }}" class="home-service-email" type="email" name="customer_email" value="{{ request.user.email }}" maxlength="254" autocomplete="email" required>
+                    <button class="button button-small" type="submit">{% if offer.offer_type == "activation" %}Activate{% else %}Buy credits{% endif %}</button>
+                </form>
+            {% else %}
+                <a class="button button-small home-order-login" href="{% url 'login' %}?next=%2F%23{{ tile_section }}-offer-{{ offer.id }}">Log in to order</a>
+            {% endif %}
+        </div>
+    </div>
+</dialog>

@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}Deposit claims — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell admin-shell tool-marketplace-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'admin_dashboard' %}">
+            <span class="brand-mark">G</span><span>GSMDANTECH</span>
+        </a>
+        <nav class="side-nav" aria-label="Administration navigation">
+            <a href="{% url 'admin_dashboard' %}"><span>⌂</span> Overview</a>
+            <a href="{% url 'payment_instructions_manager' %}"><span>▣</span> Payment details</a>
+            <a class="active" href="{% url 'manual_deposit_manager' %}"><span>◇</span> Deposit claims</a>
+            <a href="{% url 'exchange_rate_manager' %}"><span>↔</span> Exchange rates</a>
+        </nav>
+        <div class="sidebar-bottom">
+            <a href="{% url 'wallet' %}"><span>◇</span> Customer wallet</a>
+            <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit"><span>↪</span> Sign out</button></form>
+        </div>
+    </aside>
+
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation">☰</button>
+            <div><p>Administration</p><h1>Manual deposit claims</h1></div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+
+        {% if messages %}
+            {% for message in messages %}<div class="admin-alert {{ message.tags }}">{{ message }}</div>{% endfor %}
+        {% endif %}
+
+        <section class="panel transactions-panel">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Requires verification</span><h2>Pending claims</h2></div>
+                <a href="{% url 'payment_instructions_manager' %}">Edit customer payment details</a>
+            </div>
+            <p class="demo-note">Check the transfer in the actual bank, M-Pesa, PayPal, or Binance account before approving. The customer-entered reference is not proof of payment.</p>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead><tr><th>Customer</th><th>Method / transfer reference</th><th>Claim reference</th><th>Requested credit</th><th>Submitted</th><th>Review</th></tr></thead>
+                    <tbody>
+                        {% for claim in pending_claims %}
+                            <tr>
+                                <td><strong>{{ claim.wallet.user.username }}</strong><small>{{ claim.wallet.user.email }}</small></td>
+                                <td>{{ claim.get_method_display }}<small>{{ claim.transaction_reference }}</small></td>
+                                <td>{{ claim.reference }}</td>
+                                <td>{{ claim.amount|floatformat:2 }} USDT</td>
+                                <td>{{ claim.created_at|date:"M d, Y H:i" }}</td>
+                                <td>
+                                    <form method="post" action="{% url 'review_manual_deposit' claim.reference %}" class="admin-actions">
+                                        {% csrf_token %}
+                                        <input type="text" name="review_note" maxlength="255" placeholder="Optional rejection note" aria-label="Optional rejection note">
+                                        <button class="action-button" type="submit" name="action" value="approve">Verify &amp; credit</button>
+                                        <button class="action-button danger" type="submit" name="action" value="reject">Reject</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="6">There are no pending manual deposit claims.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel transactions-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">History</span><h2>Recently reviewed</h2></div></div>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead><tr><th>Customer</th><th>Method / transfer reference</th><th>Claim amount</th><th>Status</th><th>Reviewed by</th><th>Review note</th></tr></thead>
+                    <tbody>
+                        {% for claim in recent_claims %}
+                            <tr>
+                                <td>{{ claim.wallet.user.username }}</td>
+                                <td>{{ claim.get_method_display }}<small>{{ claim.transaction_reference }}</small></td>
+                                <td>{{ claim.amount|floatformat:2 }} USDT</td>
+                                <td><span class="status-badge {% if claim.status == 'approved' %}process-success{% else %}process-failed{% endif %}">{{ claim.get_status_display }}</span></td>
+                                <td>{% if claim.reviewed_by %}{{ claim.reviewed_by.username }}{% else %}—{% endif %}</td>
+                                <td>{{ claim.review_note|default:"—" }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="6">No claims have been reviewed yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}

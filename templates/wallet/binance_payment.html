@@ -43,9 +43,12 @@
             {% endif %}
             {% if payment.status == 'pending' %}
                 {% if payment.provider == 'binance_pay' and payment.qr_code_url %}
-                    <div class="payment-qr">
+                    <div class="payment-qr" data-payment-qr>
                         <img src="{{ payment.qr_code_url }}" alt="Scan this QR code with Binance Pay">
+                        <p class="payment-qr-fallback" data-qr-fallback hidden>The QR image could not be loaded. Use Open Binance Pay below to complete checkout.</p>
                     </div>
+                {% elif payment.provider == 'binance_pay' %}
+                    <p class="payment-qr-fallback">Binance did not provide a QR image for this order. Use Open Binance Pay below to continue.</p>
                 {% endif %}
                 <p class="demo-note" data-payment-message aria-live="polite">
                     {% if payment.provider == 'paypal' %}

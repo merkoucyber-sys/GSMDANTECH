@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}M-Pesa STK Push — GSMDANTECH{% endblock %}
+{% block body_class %}stk-checkout-page{% endblock %}
+
+{% block content %}
+<main class="stk-checkout">
+    <section class="stk-card stk-phone-card">
+        <div class="stk-heading">
+            <span class="stk-phone-icon" aria-hidden="true">▯</span>
+            <div>
+                <h1>M-Pesa STK Push</h1>
+                <p>Confirm your phone number to receive the payment prompt.</p>
+            </div>
+        </div>
+        <div class="stk-phone-field">
+            <label>M-Pesa phone number</label>
+            <div class="stk-phone-value"><span aria-hidden="true">▯</span><strong>{{ payment.phone_number }}</strong></div>
+            <small>Approve the payment prompt on your phone to complete this deposit.</small>
+        </div>
+        <div class="stk-notice" data-payment-message aria-live="polite">
+            {% if payment.status == "completed" %}
+                Payment received. Your wallet has been credited.
+            {% elif payment.status == "failed" %}
+                The payment was not confirmed. No funds were added.
+            {% else %}
+                A payment prompt was sent to your phone. Enter your M-Pesa PIN to approve it.
+            {% endif %}
+        </div>
+        <div class="stk-actions">
+            {% if payment.status == "pending" %}
+                <span class="stk-waiting" data-payment-status
+                    data-initial-status="{{ payment.status }}"
+                    data-status-url="{% url 'payment_status' payment.reference %}"
+                    data-success-url="{% url 'payment_return' payment.reference %}"
+                    data-provider="{{ payment.provider }}">Waiting for payment</span>
+            {% elif payment.status == "completed" %}
+                <a class="button stk-button" href="{% url 'wallet' %}">Return to wallet</a>
+            {% else %}
+                <a class="button stk-button" href="{% url 'wallet' %}">Try another payment</a>
+            {% endif %}
+        </div>
+        <p class="stk-security">▢ Your payment information is secure and encrypted</p>
+    </section>
+    <aside class="stk-card stk-summary-card">
+        <h2>Payment summary</h2>
+        <dl>
+            <div><dt>Gateway</dt><dd>M-Pesa STK</dd></div>
+            <div><dt>Wallet credit</dt><dd>{{ payment.amount|floatformat:2 }} USDT</dd></div>
+            <div><dt>Exchange rate</dt><dd>1 USDT = {{ payment.exchange_rate|floatformat:2 }} KES</dd></div>
+            <div class="stk-total"><dt>Total to pay</dt><dd>KES {{ payment.charge_amount|floatformat:0 }}</dd></div>
+        </dl>
+        <p class="stk-trust"><strong>Safe. Secure. Instant.</strong><span>Powered by M-Pesa</span></p>
+    </aside>
+</main>
+{% endblock %}

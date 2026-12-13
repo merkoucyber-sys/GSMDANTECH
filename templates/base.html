@@ -14,13 +14,15 @@
 <body class="{% block body_class %}{% endblock %}">
     {% block content %}{% endblock %}
     <div class="copy-feedback" data-copy-feedback role="status" aria-live="polite" hidden></div>
-    <footer class="site-footer">
-        <a class="brand" href="{% url 'home' %}" aria-label="GSMDANTECH home">
-            <span class="brand-mark">G</span><span>GSMDANTECH</span>
-        </a>
-        {% include "partials/contact_links.html" with contact_class="footer-contact" %}
-        <small>© 2026 @GsmDantech. All rights reserved.</small>
-    </footer>
+    {% block site_footer %}
+        <footer class="site-footer">
+            <a class="brand" href="{% url 'home' %}" aria-label="GSMDANTECH home">
+                <span class="brand-mark">G</span><span>GSMDANTECH</span>
+            </a>
+            {% include "partials/contact_links.html" with contact_class="footer-contact" %}
+            <small>© 2026 @GsmDantech. All rights reserved.</small>
+        </footer>
+    {% endblock %}
     <script src="{% static 'js/main.js' %}"></script>
 </body>
 </html>

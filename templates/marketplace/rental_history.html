@@ -3,7 +3,8 @@
 {% block title %}Rental history — GSMDANTECH{% endblock %}
 
 {% block content %}
-<div class="dashboard-shell tool-marketplace-shell">
+<div class="dashboard-shell tool-marketplace-shell customer-portal">
+    {% include "partials/customer_nav.html" %}
     <aside class="sidebar">
         <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">G</span><span>GSMDANTECH</span></a>
         <nav class="side-nav">
@@ -26,37 +27,56 @@
             </div>
         </header>
         <section class="panel transactions-panel">
-            <div class="panel-heading"><div><span class="panel-kicker">Your activity</span><h2>Products and services</h2></div><a href="{% url 'tool_catalog' %}">Browse tools</a></div>
+            <div class="panel-heading order-history-heading">
+                <div><span class="panel-kicker">Your activity</span><h2>Order history ({{ activities|length }} orders)</h2></div>
+                <div class="order-history-actions">
+                    <a href="{% url 'tool_catalog' %}">Browse tools</a>
+                    <label class="order-history-search"><span class="sr-only">Search orders</span><input id="order-history-search" type="search" placeholder="Search orders" autocomplete="off"></label>
+                </div>
+            </div>
             <div class="table-scroll">
-                <table class="admin-table">
-                    <thead><tr><th>Order</th><th>Order ID</th><th>Type</th><th>Account</th><th>Date</th><th>Status</th><th>Details</th><th>Amount</th><th>Action</th></tr></thead>
+                <table class="admin-table order-history-table">
+                    <thead><tr><th>Status</th><th>Order ID</th><th>Type</th><th>Qty</th><th>Price</th><th>Service name</th><th>Field</th><th>Submitted on</th></tr></thead>
                     <tbody>
                         {% for activity in activities %}
-                        <tr>
-                            <td><strong>{{ activity.title }}</strong></td>
-                            <td><div class="copy-control"><span>{{ activity.order_id }}</span><button class="copy-button" type="button" data-copy-value="{{ activity.order_id }}" data-copy-label="Order ID">Copy</button></div></td>
+                        <tr data-order-row>
+                            <td><span class="order-status-pill process-{{ activity.status }}">{{ activity.status_label }}</span></td>
+                            <td><button class="order-detail-trigger" type="button" data-order-dialog-open="order-detail-{{ forloop.counter }}">#{{ activity.order_id }}</button></td>
                             <td>{{ activity.kind }}</td>
-                            <td>{{ activity.account|default:"—" }}</td>
-                            <td>{{ activity.created_at|date:"M d, Y" }}</td>
-                            <td><span class="status-badge process-{{ activity.status }}">{{ activity.status_label }}</span></td>
-                            <td>{{ activity.details }}</td>
+                            <td>{{ activity.quantity|default:"—" }}</td>
                             <td><strong>{{ activity.amount }} USDT</strong></td>
-                            <td>
-                                {% if activity.rental and activity.rental.process_status == 'success' and activity.rental.is_current %}
-                                    <a class="action-button" href="{% url 'rental_access' activity.rental.id %}">View account</a>
-                                {% else %}
-                                    —
-                                {% endif %}
-                            </td>
+                            <td>{{ activity.title }}</td>
+                            <td>{{ activity.account|default:"—" }}</td>
+                            <td>{{ activity.created_at|date:"d-m-Y H:i" }}</td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="9">Your order and activity history will appear here.</td></tr>
+                        <tr><td colspan="8">Your order and activity history will appear here.</td></tr>
                         {% endfor %}
+                        {% if activities %}<tr data-order-search-empty hidden><td colspan="8">No orders match your search.</td></tr>{% endif %}
                     </tbody>
                 </table>
             </div>
+            {% for activity in activities %}
+                <dialog class="order-detail-dialog" id="order-detail-{{ forloop.counter }}" aria-labelledby="order-detail-title-{{ forloop.counter }}">
+                    <div class="order-detail-panel">
+                        <button class="order-detail-close" type="button" data-order-dialog-close aria-label="Close order details">×</button>
+                        <h2 id="order-detail-title-{{ forloop.counter }}">Order ID: #{{ activity.order_id }}</h2>
+                        <p class="order-detail-product">{{ activity.title }}</p>
+                        <div class="order-detail-amount"><span>Amount</span><strong>{{ activity.amount }} USDT</strong><span class="order-status-pill process-{{ activity.status }}">{{ activity.status_label }}</span></div>
+                        <div class="order-detail-meta">
+                            <section><h3>Timeline</h3><span>Submitted</span><strong>{{ activity.created_at|date:"d-m-Y H:i" }}</strong><span>Status</span><strong>{{ activity.status_label }}</strong></section>
+                            <section><h3>Order inputs</h3><span>{{ activity.kind }}</span><strong>{{ activity.account|default:"—" }}</strong></section>
+                        </div>
+                        <section class="order-detail-reply"><h3>Order details</h3><p>{{ activity.details }}</p>
+                            {% if activity.rental and activity.rental.process_status == 'success' and activity.rental.is_current %}
+                                <a class="action-button" href="{% url 'rental_access' activity.rental.id %}">View account</a>
+                            {% endif %}
+                        </section>
+                    </div>
+                </dialog>
+            {% endfor %}
         </section>
-        <p class="demo-note">FlashX supplier orders are submitted through the configured reseller API. Pending orders remain visible until their activation status is confirmed.</p>
+        <p class="demo-note">Pending orders remain visible until their status is confirmed.</p>
     </main>
 </div>
 {% endblock %}

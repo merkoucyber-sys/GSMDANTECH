@@ -1,10 +1,14 @@
 {% extends "base.html" %}
 
 {% block title %}Sign in — GSMDANTECH{% endblock %}
-{% block body_class %}auth-page{% endblock %}
+{% block body_class %}auth-page auth-marketplace-page{% endblock %}
 
 {% block content %}
-<main class="auth-layout">
+<main class="auth-layout auth-centered-layout">
+    <button class="auth-theme-toggle" type="button" data-auth-theme-toggle aria-label="Switch to dark mode" aria-pressed="false">
+        <span aria-hidden="true" data-auth-theme-icon>☾</span>
+        <span data-auth-theme-label>Dark mode</span>
+    </button>
     <section class="auth-panel">
         <a class="brand" href="{% url 'home' %}">
             <span class="brand-mark">G</span><span>GSMDANTECH</span>
@@ -38,13 +42,5 @@
             <p class="auth-switch">New to GSMDANTECH? <a href="{% url 'register' %}">Create an account</a></p>
         </div>
     </section>
-    <aside class="auth-art">
-        <div class="auth-art-copy">
-            <span class="quote-mark">◇</span>
-            <blockquote>One account for your tool catalog, reseller pricing, and USDT wallet.</blockquote>
-            <p><strong>GSMDANTECH</strong><br>Repair tool marketplace</p>
-        </div>
-        <div class="auth-orb"></div>
-    </aside>
 </main>
 {% endblock %}

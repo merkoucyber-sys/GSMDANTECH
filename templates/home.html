@@ -1,167 +1,137 @@
 {% extends "base.html" %}
 
-{% block title %}GSMDANTECH — Activations, rentals and repair tools{% endblock %}
+{% block title %}GSMDANTECH — Phone repair services{% endblock %}
+{% block body_class %}home-page{% endblock %}
 
 {% block content %}
-<header class="site-header">
-    <div class="header-contact-bar">
-        <div class="header-contact-inner">
-            <span class="header-contact-intro">Contact</span>
-            {% include "partials/contact_links.html" with contact_class="header-contact-links" %}
-        </div>
-    </div>
-    <div class="nav-wrap">
-        <a class="brand" href="{% url 'home' %}" aria-label="GSMDANTECH home">
-            <span class="brand-mark">G</span>
-            <span>GSMDANTECH</span>
-        </a>
-        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="main-nav">Menu</button>
-        <nav class="main-nav" id="main-nav" aria-label="Main navigation">
-            <a class="mobile-sign-in" href="{% url 'login' %}">Sign in</a>
-            <details class="nav-tool-menu">
-                <summary>Place an order <span aria-hidden="true">⌄</span></summary>
-                <div class="nav-tool-list">
-                    <a class="nav-order-link" href="{% url 'tool_catalog' %}?service=server-credits">Server &amp; Credits</a>
-                    <a class="nav-order-link" href="{% url 'tool_catalog' %}?service=rentals">Rent</a>
-                    <span class="nav-order-disabled" aria-disabled="true">IMEI Service <small>Coming soon</small></span>
+<header class="home-header">
+    <div class="home-nav">
+        <a class="home-brand" href="{% url 'home' %}" aria-label="GSMDANTECH home"><span>G</span></a>
+        <nav class="home-main-nav" aria-label="Main navigation">
+            <a class="active" href="{% url 'home' %}">Home</a>
+            <a href="{% url 'tool_catalog' %}?service=server-credits">Activations/Credit Refilling</a>
+            <a href="{% url 'tool_catalog' %}?service=rentals">Tools to Rent &amp; Remote</a>
+            <span class="home-nav-disabled" aria-disabled="true">IMEI/FRP IDs</span>
+            <details class="home-service-menu">
+                <summary>Service List <span aria-hidden="true">⌄</span></summary>
+                <div>
+                    <a href="{% url 'tool_catalog' %}?service=server-credits">Activations/Credits</a>
+                    <a href="{% url 'tool_catalog' %}?service=rentals">Tool rent</a>
+                    <a href="{% url 'tool_catalog' %}">Service by group</a>
+                    <span aria-disabled="true">IMEI service — coming soon</span>
                 </div>
             </details>
-            <a href="#activations">Activations</a>
-            <a href="#rentals">Rentals</a>
-            <a href="#resellers">For resellers</a>
         </nav>
-        <div class="nav-actions">
-            <a class="text-link" href="{% url 'login' %}">Sign in</a>
-            <a class="button button-small" href="{% url 'register' %}">Create account</a>
-        </div>
+        {% if request.user.is_authenticated %}
+            <div class="home-user-controls">
+                <a class="home-wallet-display" href="{% url 'wallet' %}">{{ display_wallet_balance|floatformat:2 }} {{ display_currency }}</a>
+                <details class="home-account-menu">
+                    <summary><span class="home-account-icon">◎</span><span>{{ request.user.first_name|default:request.user.username }}<small>{{ request.user.get_role_display }}</small></span><i aria-hidden="true">⌄</i></summary>
+                    <div class="home-account-list">
+                        <a href="{% url 'dashboard' %}">Dashboard</a>
+                        <a href="{% url 'rental_history' %}">Order History</a>
+                        <a href="{% url 'wallet' %}">Add Balance</a>
+                        <a href="{% url 'account' %}">Profile</a>
+                        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Logout</button></form>
+                    </div>
+                </details>
+            </div>
+        {% else %}
+            <div class="home-user-controls home-guest-controls">
+                <a href="{% url 'login' %}">Log In</a>
+                <a class="home-register-link" href="{% url 'register' %}">Register</a>
+            </div>
+        {% endif %}
     </div>
 </header>
 
-<main>
-    <section class="hero marketplace-hero">
-        <div class="hero-copy">
-            <span class="eyebrow"><span></span> PHONE REPAIR SERVICES</span>
-            <h1>Activate services. Rent tools. <em>Get back to work.</em></h1>
-            <p>Find phone repair activations, digital tool rentals, and service offers in one place. Review clear USDT pricing, then manage eligible orders from your account.</p>
-            <div class="hero-actions">
-                <a class="button" href="#activations">Explore activations <span aria-hidden="true">↓</span></a>
-                <a class="button button-ghost" href="#rentals">Browse rentals</a>
-            </div>
-            <div class="hero-proof" aria-label="Marketplace features">
-                <span><i></i> Activations and credits</span>
-                <span><i></i> Fixed-term rentals</span>
-                <span><i></i> USDT wallet checkout</span>
-            </div>
+<main class="home-catalog">
+    {% if messages %}
+        <div class="home-order-messages" aria-live="polite">
+            {% for message in messages %}
+                <div class="admin-alert {{ message.tags }}">{{ message }}</div>
+            {% endfor %}
         </div>
-        <div class="hero-art marketplace-hero-art" role="img" aria-label="Preview of GSMDANTECH activation and rental services">
-            <div class="hero-glow"></div>
-            <div class="wallet-preview">
-                <div class="wallet-preview-top">
-                    <span class="preview-mark">D</span>
-                    <div><small>GSMDANTECH SERVICES</small><strong>Repair tools & services</strong></div>
-                    <span class="preview-status"><i></i> Ready</span>
-                </div>
-                <div class="wallet-preview-balance">
-                    <small>SHOP YOUR WAY</small>
-                    <strong>Activate <span>·</span> Rent <span>·</span> Recharge</strong>
-                </div>
-                <div class="preview-divider"></div>
-                <div class="wallet-preview-footer">
-                    <div><small>ACCOUNT WALLET</small><strong>Clear USDT pricing</strong></div>
-                    <span class="preview-secure-label">Secure checkout</span>
-                </div>
-            </div>
-            <div class="price-preview">
-                <span class="price-preview-icon">✓</span>
-                <div><small>ONE SERVICE HUB</small><strong>Explore available offers</strong></div>
-                <span class="price-preview-arrow">→</span>
-            </div>
+    {% endif %}
+
+    <section class="home-product-section">
+        <header><span>BEST SELLING</span><a href="{% url 'tool_catalog' %}?service=rentals">View all <b>→</b></a></header>
+        <div class="home-product-grid">
+            {% for tool in featured_tools %}
+                {% include "partials/_home_tool_tile.html" with tool=tool tile_section="featured" %}
+            {% empty %}
+                <p class="home-empty">Popular tools will appear here when available.</p>
+            {% endfor %}
         </div>
     </section>
 
-    <section class="marketplace-highlights" aria-label="Marketplace benefits">
-        <div><span class="highlight-icon">01</span><strong>Choose a service</strong><small>Browse activations, credits, and rental options.</small></div>
-        <div><span class="highlight-icon">02</span><strong>Know the price first</strong><small>Review the listed price and term before ordering.</small></div>
-        <div><span class="highlight-icon">03</span><strong>Manage orders simply</strong><small>Use your account to track purchases and access.</small></div>
-    </section>
-
-    <section class="home-offers" id="activations">
-        <div class="home-rentals-heading">
-            <div>
-                <span class="eyebrow"><span></span> SERVICE ACTIVATIONS</span>
-                <h2>Activation offers</h2>
-                <p>Choose an available service term. You can review the offer and complete an order through your account.</p>
-            </div>
-            <a class="button button-small" href="{% url 'tool_catalog' %}?service=activations">View all activations <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="public-offer-grid">
+    <section class="home-product-section">
+        <header><span>ACTIVATIONS &amp; CREDITS</span><a href="{% url 'tool_catalog' %}?service=server-credits">View all <b>→</b></a></header>
+        <div class="home-product-grid">
+            {% for tool in activation_tools %}
+                {% include "partials/_home_tool_tile.html" with tool=tool tile_section="activations" %}
+            {% endfor %}
             {% for offer in activation_offers %}
-                {% include "marketplace/_public_supplier_offer_card.html" with offer=offer %}
+                {% include "partials/_home_offer_tile.html" with offer=offer tile_section="activations" %}
+            {% empty %}
+                {% if not activation_tools %}<p class="home-empty">No activations or credit offers are available right now.</p>{% endif %}
             {% endfor %}
-            {% for tool in server_service_tools %}
-                {% include "marketplace/_public_activation_tool_card.html" with tool=tool %}
+        </div>
+    </section>
+
+    <section class="home-product-section">
+        <header><span>RECENT ADDED</span><a href="{% url 'tool_catalog' %}">View all <b>→</b></a></header>
+        <div class="home-product-grid">
+            {% for tool in recent_tools %}
+                {% include "partials/_home_tool_tile.html" with tool=tool tile_section="recent" %}
+            {% empty %}
+                {% for offer in supplier_offers|slice:":6" %}
+                    {% include "partials/_home_offer_tile.html" with offer=offer tile_section="recent" %}
+                {% empty %}
+                    <p class="home-empty">New services will appear here when available.</p>
+                {% endfor %}
             {% endfor %}
-            {% if not activation_offers and not server_service_tools %}
-                <p class="home-tool-empty">No service activations are available right now. Please check back soon.</p>
-            {% endif %}
         </div>
     </section>
 
-    <section class="home-rentals" id="rentals">
-        <div class="home-rentals-heading">
-            <div>
-                <span class="eyebrow"><span></span> RENTAL CATALOG</span>
-                <h2>Tools available to rent</h2>
-                <p>Rent your own tools when an account credential is in stock. Rental access is added by our team.</p>
-            </div>
-            <a class="button button-small" href="{% url 'tool_catalog' %}?service=rentals">View all rentals <span aria-hidden="true">→</span></a>
-        </div>
-        {% for group in tool_categories %}
-            <div class="home-tool-category">
-                <h3>{{ group.name }}</h3>
-                <div class="public-tool-grid">
-                    {% for tool in group.tools|slice:":3" %}
-                        {% include "marketplace/_public_tool_card.html" %}
-                    {% endfor %}
-                </div>
-            </div>
-        {% empty %}
-            <p class="home-tool-empty">No tools are available to rent right now.</p>
-        {% endfor %}
-    </section>
-
-    <section class="how-it-works" id="how-it-works">
-        <div class="section-heading">
-            <span class="eyebrow"><span></span> SIMPLE TO GET STARTED</span>
-            <h2>From sign-up to checkout</h2>
-            <p>Manage your account, wallet, and tool purchases from one dashboard.</p>
-        </div>
-        <div class="how-it-works-grid">
-            <article><span>01</span><h3>Create your account</h3><p>Register as a client or reseller and sign in to your dashboard.</p></article>
-            <article><span>02</span><h3>Add wallet funds</h3><p>Choose an available payment method. Confirmed deposits are credited in USDT.</p></article>
-            <article><span>03</span><h3>Choose a tool</h3><p>Rent an available tool or buy credits using your displayed account price.</p></article>
+    <section class="home-product-section">
+        <header><span>TOOLS TO RENT</span><a href="{% url 'tool_catalog' %}?service=rentals">View all <b>→</b></a></header>
+        <div class="home-product-grid">
+            {% for tool in rental_tools %}
+                {% include "partials/_home_tool_tile.html" with tool=tool tile_section="rentals" %}
+            {% empty %}
+                <p class="home-empty">No rental tools are available right now.</p>
+            {% endfor %}
         </div>
     </section>
 
-    <section class="cta reseller-cta" id="resellers">
-        <div>
-            <span class="eyebrow"><span></span> BUILT FOR RESELLERS</span>
-            <h2>Your reseller account, ready to grow.</h2>
-            <p>Register as a reseller to see your assigned product prices alongside your USDT wallet balance.</p>
+    <section class="home-supplier-section">
+        <h2>OUR SUPPLIERS</h2>
+        <div class="home-supplier-list">
+            {% for supplier in suppliers %}
+                <span class="home-supplier-mark">{{ supplier.name }}</span>
+            {% empty %}
+                <span class="home-supplier-empty">New service partners coming soon.</span>
+            {% endfor %}
         </div>
-        <div class="cta-actions">
-            <a class="button" href="{% url 'register' %}">Create reseller account <span aria-hidden="true">→</span></a>
-            <a class="cta-login" href="{% url 'login' %}">Already registered? Sign in</a>
-        </div>
-    </section>
-
-    <section class="home-contact-cta" aria-labelledby="contact-heading">
-        <div>
-            <span class="eyebrow"><span></span> NEED HELP?</span>
-            <h2 id="contact-heading">Talk to the GSMDANTECH team</h2>
-            <p>Contact us about an offer, an order, or getting started with your account.</p>
-        </div>
-        <a class="button" href="https://wa.me/254700269517" target="_blank" rel="noopener noreferrer">Chat on WhatsApp <span aria-hidden="true">→</span></a>
     </section>
 </main>
+{% endblock %}
+
+{% block site_footer %}
+    <footer class="home-site-footer">
+        <div class="home-benefit-strip">
+            <div><span>ϟ</span><strong>Quick Delivery<small>Results within minutes</small></strong></div>
+            <div><span>▣</span><strong>100% Secure<small>SSL encrypted platform</small></strong></div>
+            <div><span>◉</span><strong>24/7 Support<small>Always here to help you</small></strong></div>
+            <div><span>＄</span><strong>Easy Recharge<small>Secure payment options</small></strong></div>
+        </div>
+        <div class="home-footer-main">
+            <div class="home-footer-brand"><a class="home-brand" href="{% url 'home' %}"><span>G</span></a><strong>GSMDANTECH</strong><p>Phone repair services and tools, all in one place.</p></div>
+            <div><h3>Company</h3><a href="{% url 'home' %}">Home</a><a href="{% url 'register' %}">Create account</a><a href="{% url 'login' %}">Log in</a></div>
+            <div><h3>Services</h3><a href="{% url 'tool_catalog' %}?service=server-credits">Activations &amp; credits</a><a href="{% url 'tool_catalog' %}?service=rentals">Tool rentals</a><a href="{% url 'wallet' %}">Wallet top up</a></div>
+            <div><h3>Support</h3><a href="mailto:ifo@gsmdantech.com">Email us</a><a href="https://t.me/DANTECH2" target="_blank" rel="noopener noreferrer">Telegram</a><a href="https://wa.me/254700269517" target="_blank" rel="noopener noreferrer">WhatsApp</a></div>
+        </div>
+        <div class="home-footer-copyright">© 2026 GSMDANTECH. All rights reserved. <span>Wallet accounting is maintained in USDT.</span></div>
+    </footer>
 {% endblock %}

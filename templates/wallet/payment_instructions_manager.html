@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}Payment details — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell admin-shell tool-marketplace-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'admin_dashboard' %}">
+            <span class="brand-mark">G</span><span>GSMDANTECH</span>
+        </a>
+        <nav class="side-nav" aria-label="Administration navigation">
+            <a href="{% url 'admin_dashboard' %}"><span>⌂</span> Overview</a>
+            <a class="active" href="{% url 'payment_instructions_manager' %}"><span>▣</span> Payment details</a>
+            <a href="{% url 'manual_deposit_manager' %}"><span>◇</span> Deposit claims</a>
+            <a href="{% url 'exchange_rate_manager' %}"><span>↔</span> Exchange rates</a>
+        </nav>
+        <div class="sidebar-bottom">
+            <a href="{% url 'wallet' %}"><span>◇</span> Customer wallet</a>
+            <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit"><span>↪</span> Sign out</button></form>
+        </div>
+    </aside>
+
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation">☰</button>
+            <div><p>Administration</p><h1>Customer payment details</h1></div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+
+        {% if messages %}
+            {% for message in messages %}<div class="admin-alert {{ message.tags }}">{{ message }}</div>{% endfor %}
+        {% endif %}
+
+        <section class="panel tool-manager-add">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Visible to signed-in customers</span><h2>Receiving instructions</h2></div>
+            </div>
+            <p class="demo-note">These are public payment destinations, not API credentials. Customers can submit a claim after paying; claims remain uncredited until staff verify the transfer and approve it.</p>
+            <form method="post" class="tool-product-form">
+                {% csrf_token %}
+                {% if form.non_field_errors %}<div class="form-alert">{{ form.non_field_errors }}</div>{% endif %}
+                <div class="tool-product-fields">
+                    {% for field in form %}
+                        <div class="tool-product-field">
+                            {{ field.label_tag }}{{ field }}{{ field.errors }}
+                            {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+                <div class="tool-product-form-actions">
+                    <button class="button button-small" type="submit">Save payment details</button>
+                    <a class="button button-ghost button-small" href="{% url 'manual_deposit_manager' %}">Review deposit claims</a>
+                </div>
+            </form>
+        </section>
+    </main>
+</div>
+{% endblock %}
