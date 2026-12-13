@@ -75,6 +75,7 @@ def wallet(request):
         "paybill_payment": paybill_payment,
         "form": AddFundsForm(),
         "mpesa_shortcode": settings.MPESA_SHORTCODE,
+        "binance_pay_merchant_api_enabled": settings.BINANCE_PAY_MERCHANT_API_ENABLED,
         "payment_instructions": payment_instructions,
         "manual_methods": manual_methods,
         "manual_form": ManualDepositClaimForm(

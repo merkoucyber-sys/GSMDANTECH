@@ -17,7 +17,14 @@ from .models import (
     Transaction,
     Wallet,
 )
-from .payments import PaymentProviderError, _create_payment, verify_binance
+from .forms import AddFundsForm
+from .payments import (
+    PaymentProviderError,
+    PaymentSetupError,
+    _create_payment,
+    start_payment,
+    verify_binance,
+)
 from .services import record_platform_sale
 
 
@@ -106,7 +113,9 @@ class PaymentConfirmationTests(TestCase):
             exchange_rate=Decimal("130.000000"),
         )
 
-    def test_wallet_page_shows_integrated_payment_options(self):
+    @override_settings(BINANCE_PAY_MERCHANT_API_ENABLED=False)
+    def test_wallet_page_shows_manual_normal_binance_option(self):
+        PaymentInstructions.objects.create(binance_pay_id="987654321")
         self.client.force_login(self.user)
         response = self.client.get(reverse("wallet"))
 
@@ -124,8 +133,9 @@ class PaymentConfirmationTests(TestCase):
         self.assertContains(response, "M-Pesa Paybill")
         self.assertContains(response, "Visa / Card")
         self.assertContains(response, "Binance Pay")
-        self.assertContains(response, "Binance Pay checkout (Merchant API)")
-        self.assertContains(response, "Normal accounts use manual transfer below.")
+        self.assertContains(response, "987654321")
+        self.assertContains(response, "normal Binance account")
+        self.assertNotContains(response, "Binance Pay checkout (Merchant API)")
         self.assertContains(response, "PayPal")
         self.assertContains(response, "Amount (USDT)")
         self.assertContains(response, "USDT")
@@ -143,11 +153,12 @@ class PaymentConfirmationTests(TestCase):
         self.assertContains(response, 'data-copy-value="TXN-COPY-TEST"')
         self.assertEqual(
             response.content.decode().count('type="radio"'),
-            len(Payment.Provider.choices),
+            len(AddFundsForm().fields["provider"].choices),
         )
         self.assertContains(response, "aria-disabled=\"true\"")
         self.assertContains(response, "data-mpesa-phone-field hidden")
 
+    @override_settings(BINANCE_PAY_MERCHANT_API_ENABLED=True)
     @patch(
         "wallet.views.start_payment",
         side_effect=PaymentProviderError(
@@ -178,6 +189,21 @@ class PaymentConfirmationTests(TestCase):
         self.assertContains(
             wallet_response,
             "staff must verify and approve the transfer.",
+        )
+
+    @override_settings(BINANCE_PAY_MERCHANT_API_ENABLED=False)
+    def test_normal_binance_account_cannot_start_merchant_checkout(self):
+        with self.assertRaisesMessage(
+            PaymentSetupError,
+            "Use the manual Binance Pay transfer option",
+        ):
+            start_payment(
+                self.wallet,
+                Payment.Provider.BINANCE_PAY,
+                Decimal("10.00"),
+            )
+        self.assertFalse(
+            Payment.objects.filter(provider=Payment.Provider.BINANCE_PAY).exists()
         )
 
     def test_wallet_hides_exchange_rates_until_a_payment_method_is_selected(self):
@@ -462,6 +488,7 @@ class PaymentConfirmationTests(TestCase):
     @override_settings(
         PAYMENT_PUBLIC_URL="https://dantech.example",
         BINANCE_PAY_CURRENCY="USDT",
+        BINANCE_PAY_MERCHANT_API_ENABLED=True,
     )
     @patch("wallet.payments._binance_request")
     def test_binance_checkout_shows_owner_scoped_qr_and_auto_verifies(self, binance_request):

@@ -119,7 +119,7 @@
                                                         {% else %}{{ choice.choice_label }}{% endif %}
                                                     </strong>
                                                     <small>
-                                                        {% if choice.data.value == 'binance_pay' %}Requires Merchant API credentials. Normal accounts use manual transfer below.
+                                                        {% if choice.data.value == 'binance_pay' %}Requires Binance Pay Merchant API credentials.
                                                         {% elif choice.data.value == 'mpesa_stk' %}Approve the secure prompt on your phone
                                                         {% elif choice.data.value == 'mpesa_paybill' %}Get a business number and unique account number
                                                         {% elif choice.data.value == 'flutterwave_card' %}Pay securely by Visa or card
@@ -155,6 +155,9 @@
                         </div>
                     </dialog>
                 </form>
+                {% if not binance_pay_merchant_api_enabled %}
+                    <p class="demo-note">Using a normal Binance account? Set up its recipient ID under Payment details, then use the manual Binance Pay transfer section below. The site credits your wallet after staff verifies your transfer.</p>
+                {% endif %}
             </article>
             <aside class="panel wallet-balance-info">
                 <h2>Balance information</h2>

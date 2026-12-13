@@ -1,3 +1,4 @@
+from django.conf import settings
 from django import forms
 
 from .models import (
@@ -53,6 +54,15 @@ class AddFundsForm(forms.Form):
 
     def clean_phone_number(self):
         return self.cleaned_data["phone_number"].strip()
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not settings.BINANCE_PAY_MERCHANT_API_ENABLED:
+            self.fields["provider"].choices = [
+                (value, label)
+                for value, label in Payment.Provider.choices
+                if value != Payment.Provider.BINANCE_PAY
+            ]
 
 
 class ExchangeRateForm(forms.ModelForm):

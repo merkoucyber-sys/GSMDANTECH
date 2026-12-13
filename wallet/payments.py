@@ -175,6 +175,14 @@ def _create_payment(wallet, provider, amount, phone_number=""):
 def start_payment(wallet, provider, amount, phone_number=""):
     if provider not in Payment.Provider.values:
         raise PaymentSetupError("Choose a supported payment method.")
+    if (
+        provider == Payment.Provider.BINANCE_PAY
+        and not settings.BINANCE_PAY_MERCHANT_API_ENABLED
+    ):
+        raise PaymentSetupError(
+            "Automatic Binance Pay checkout requires merchant API access. "
+            "Use the manual Binance Pay transfer option for a normal account."
+        )
     payment = _create_payment(wallet, provider, amount, phone_number)
     try:
         if provider == Payment.Provider.MPESA_STK:

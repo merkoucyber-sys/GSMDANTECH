@@ -57,6 +57,8 @@ Enable the `charge.completed` event. The app verifies the transaction with Flutt
 
 Configure `DANTECH_BINANCE_PAY_API_KEY` and `DANTECH_BINANCE_PAY_SECRET` with merchant API credentials. Deposits use USDT only. The app creates a Merchant API order, shows the returned QR on an owner-scoped checkout page, and checks the order server-side while that page is open. The webhook remains enabled as a second confirmation path.
 
+Automatic Binance Pay checkout is disabled by default. Set `DANTECH_BINANCE_PAY_MERCHANT_API_ENABLED=true` only when using an eligible Binance Pay merchant account with its Merchant API credentials. A normal Binance account should use the manual Binance Pay recipient instructions and staff-reviewed deposit claims instead.
+
 Configure the Binance Pay payment notification URL as:
 
 `https://<your-domain>/wallet/webhooks/binance/`
