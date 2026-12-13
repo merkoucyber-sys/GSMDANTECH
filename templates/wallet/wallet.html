@@ -114,9 +114,12 @@
                                                     {% else %}P{% endif %}
                                                 </span>
                                                 <span class="payment-option-copy">
-                                                    <strong>{{ choice.choice_label }}</strong>
+                                                    <strong>
+                                                        {% if choice.data.value == 'binance_pay' %}Binance Pay checkout (Merchant API)
+                                                        {% else %}{{ choice.choice_label }}{% endif %}
+                                                    </strong>
                                                     <small>
-                                                        {% if choice.data.value == 'binance_pay' %}Scan the Binance Pay QR or open checkout
+                                                        {% if choice.data.value == 'binance_pay' %}Requires Merchant API credentials. Normal accounts use manual transfer below.
                                                         {% elif choice.data.value == 'mpesa_stk' %}Approve the secure prompt on your phone
                                                         {% elif choice.data.value == 'mpesa_paybill' %}Get a business number and unique account number
                                                         {% elif choice.data.value == 'flutterwave_card' %}Pay securely by Visa or card

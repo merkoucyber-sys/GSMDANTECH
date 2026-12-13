@@ -17,7 +17,7 @@ from .models import (
     Transaction,
     Wallet,
 )
-from .payments import _create_payment, verify_binance
+from .payments import PaymentProviderError, _create_payment, verify_binance
 from .services import record_platform_sale
 
 
@@ -124,6 +124,8 @@ class PaymentConfirmationTests(TestCase):
         self.assertContains(response, "M-Pesa Paybill")
         self.assertContains(response, "Visa / Card")
         self.assertContains(response, "Binance Pay")
+        self.assertContains(response, "Binance Pay checkout (Merchant API)")
+        self.assertContains(response, "Normal accounts use manual transfer below.")
         self.assertContains(response, "PayPal")
         self.assertContains(response, "Amount (USDT)")
         self.assertContains(response, "USDT")
@@ -145,6 +147,38 @@ class PaymentConfirmationTests(TestCase):
         )
         self.assertContains(response, "aria-disabled=\"true\"")
         self.assertContains(response, "data-mpesa-phone-field hidden")
+
+    @patch(
+        "wallet.views.start_payment",
+        side_effect=PaymentProviderError(
+            "The payment provider rejected the request. Please try again."
+        ),
+    )
+    def test_binance_checkout_rejection_explains_manual_transfer(self, start_payment):
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            reverse("add_funds"),
+            {
+                "amount": "10.00",
+                "provider": Payment.Provider.BINANCE_PAY,
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("wallet"),
+            fetch_redirect_response=False,
+        )
+        wallet_response = self.client.get(reverse("wallet"))
+        self.assertContains(
+            wallet_response,
+            "Automatic Binance Pay checkout requires Merchant API credentials.",
+        )
+        self.assertContains(
+            wallet_response,
+            "staff must verify and approve the transfer.",
+        )
 
     def test_wallet_hides_exchange_rates_until_a_payment_method_is_selected(self):
         ExchangeRate.objects.create(

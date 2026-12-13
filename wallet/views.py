@@ -252,7 +252,14 @@ def add_funds(request):
         messages.error(request, str(error))
         return redirect("wallet")
     except PaymentProviderError as error:
-        messages.error(request, str(error))
+        message = str(error)
+        if form.cleaned_data["provider"] == Payment.Provider.BINANCE_PAY:
+            message += (
+                " Automatic Binance Pay checkout requires Merchant API credentials. "
+                "For a normal Binance account, use the manual Binance Pay transfer "
+                "instructions; staff must verify and approve the transfer."
+            )
+        messages.error(request, message)
         return redirect("wallet")
 
     if payment.checkout_url:
