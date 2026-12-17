@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as datetime_timezone
 from io import BytesIO
 from decimal import Decimal
 import json
@@ -27,7 +27,7 @@ from marketplace.models import (
     ToolAccessAccount,
     ToolProduct,
 )
-from marketplace.supplier_api import place_flashx_order
+from marketplace.supplier_api import SupplierConnectionError, place_flashx_order
 from marketplace.suppliers import SupplierAdapterUnavailable, supplier_adapters
 from wallet.models import ExchangeRate, Transaction
 
@@ -333,12 +333,12 @@ class ToolMarketplaceTests(TestCase):
         self.assertEqual(supplier.name, "Mapped supplier updated")
         self.assertEqual(supplier.api_credentials_encrypted, encrypted_credentials)
 
-    def test_activation_offers_are_listed_without_supplier_rentals(self):
+    def test_supplier_rentals_are_listed_without_an_email_field(self):
         response = self.client.get(reverse("tool_catalog"))
 
-        self.assertEqual(response.context["supplier_offers"].count(), 3)
-        self.assertContains(response, "Server services and credits")
-        self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
+        self.assertContains(response, "Supplier rentals, activations and credits")
+        self.assertContains(response, "FlashXPro Tool - 24-hour rental")
+        self.assertContains(response, "Rent for 24 hours")
         self.assertContains(response, "FlashXPro Tool - 3-month activation")
         self.assertContains(response, "25.00 USDT")
         self.assertContains(response, "Activate for 3 months")
@@ -348,6 +348,20 @@ class ToolMarketplaceTests(TestCase):
             offer_type=SupplierOffer.OfferType.ACTIVATION,
         ).first()
         self.assertTrue(activation_offer.requires_registered_email)
+        rental_offer = response.context["supplier_offers"].get(
+            offer_type=SupplierOffer.OfferType.RENTAL,
+        )
+        self.assertFalse(rental_offer.requires_registered_email)
+        rentals_page = self.client.get(reverse("tool_catalog"), {"service": "rentals"})
+        self.assertContains(rentals_page, "FlashXPro Tool - 24-hour rental")
+        rental_form = rentals_page.content.decode().split(
+            f'action="{reverse("buy_supplier_offer", args=[rental_offer.pk])}"',
+            1,
+        )[1].split("</form>", 1)[0]
+        self.assertNotIn('name="customer_email"', rental_form)
+        home_page = self.client.get(reverse("home"))
+        self.assertContains(home_page, "FlashXPro Tool - 24-hour rental")
+        self.assertContains(home_page, "Rent now")
 
     def test_staff_can_add_and_publish_supplier_activation_offers(self):
         supplier = Supplier.objects.get(name="FlashXPro")
@@ -365,14 +379,23 @@ class ToolMarketplaceTests(TestCase):
             "is_active": "on",
         }
 
-        invalid_response = self.client.post(
+        rental_response = self.client.post(
             tool_manager_url,
-            {**offer_data, "offer_type": SupplierOffer.OfferType.RENTAL},
+            {
+                **offer_data,
+                "name": "New Phone Rental",
+                "offer_type": SupplierOffer.OfferType.RENTAL,
+                "duration": "30 days",
+            },
+            follow=True,
         )
-        self.assertContains(invalid_response, "Select a valid choice")
-        self.assertFalse(
-            SupplierOffer.objects.filter(name="New Phone Activation").exists(),
+        self.assertContains(
+            rental_response,
+            "New Phone Rental was added to the supplier listings.",
         )
+        rental_offer = SupplierOffer.objects.get(name="New Phone Rental")
+        self.assertEqual(rental_offer.offer_type, SupplierOffer.OfferType.RENTAL)
+        self.assertFalse(rental_offer.requires_registered_email)
 
         response = self.client.post(tool_manager_url, offer_data, follow=True)
 
@@ -385,6 +408,53 @@ class ToolMarketplaceTests(TestCase):
         self.assertTrue(offer.requires_registered_email)
         self.assertTrue(offer.is_active)
         self.assertContains(self.client.get(reverse("home")), "New Phone Activation")
+
+    @patch("marketplace.catalog_sync.fetch_flashx_catalog")
+    def test_staff_can_sync_flashx_catalog_without_changing_existing_prices(
+        self,
+        fetch_catalog,
+    ):
+        supplier = Supplier.objects.get(name="FlashXPro")
+        existing_offer = SupplierOffer.objects.get(service_id="100020")
+        existing_offer.price = Decimal("27.50")
+        existing_offer.is_active = True
+        existing_offer.save(update_fields=["price", "is_active"])
+        fetch_catalog.return_value = {
+            "data": [
+                {
+                    "Service ID": 100020,
+                    "Type": "Activation",
+                    "Service Name": "FlashXPro Tool",
+                    "Duration": "3 Months",
+                },
+                {
+                    "Service ID": 70001,
+                    "Type": "Rental",
+                    "Service Name": "FlashXPro Pro",
+                    "Duration": "24 Hours",
+                },
+            ],
+        }
+        self.client.force_login(self.platform_owner)
+
+        response = self.client.post(
+            reverse("sync_supplier_catalog", args=[supplier.pk]),
+            follow=True,
+        )
+
+        self.assertContains(response, "1 new service hidden until priced")
+        self.assertContains(response, "1 existing service updated")
+        existing_offer.refresh_from_db()
+        self.assertEqual(existing_offer.price, Decimal("27.50"))
+        self.assertTrue(existing_offer.is_active)
+        new_offer = SupplierOffer.objects.get(
+            supplier=supplier,
+            service_id="70001",
+        )
+        self.assertEqual(new_offer.offer_type, SupplierOffer.OfferType.RENTAL)
+        self.assertEqual(new_offer.price, Decimal("0.01"))
+        self.assertFalse(new_offer.is_active)
+        self.assertFalse(new_offer.requires_registered_email)
 
     @patch("marketplace.order_services.place_flashx_order")
     def test_manual_activation_can_be_rejected_with_reason_and_refunded(self, place_order):
@@ -440,6 +510,7 @@ class ToolMarketplaceTests(TestCase):
 
         self.client.force_login(self.platform_owner)
         manager_page = self.client.get(reverse("supplier_order_manager"))
+        self.assertContains(manager_page, "Mark activation successful")
         self.assertContains(manager_page, "Reject and refund")
         self.assertContains(manager_page, "Required rejection reason")
 
@@ -475,22 +546,70 @@ class ToolMarketplaceTests(TestCase):
         self.assertContains(history, reason)
         self.assertContains(history, "returned to your wallet")
 
-    def test_supplier_rental_offer_cannot_be_purchased(self):
+    @patch("marketplace.order_services.place_flashx_order")
+    def test_supplier_rental_order_completes_after_flashx_success(self, place_order):
         offer = SupplierOffer.objects.get(
             offer_type=SupplierOffer.OfferType.RENTAL,
         )
-        self.wallet.balance = Decimal("10.00")
+        self.wallet.balance = offer.price + Decimal("10.00")
         self.wallet.save(update_fields=["balance"])
+        rental_expiry = timezone.now() + timedelta(days=1)
+        place_order.return_value = MagicMock(
+            status="success",
+            provider_reference="FXP-RENTAL-123",
+            message="Rental activated. Login: rental-user | Password: hidden-pass",
+            rental_username="rental-user",
+            rental_password="hidden-pass",
+            rental_expires_at=rental_expiry,
+        )
 
         response = self.client.post(
             reverse("buy_supplier_offer", args=[offer.pk]),
-            {"customer_email": "user@example.com"},
             follow=True,
         )
 
-        self.assertContains(response, "Supplier rentals are not available")
+        self.assertContains(response, "Your rental has been queued")
+        rental_payment = self.wallet.transactions.get(
+            transaction_type=Transaction.Type.RENTAL,
+        )
+        self.assertEqual(rental_payment.customer_email, "")
+        supplier_order = SupplierOrder.objects.get(transaction=rental_payment)
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.QUEUED)
+        supplier_order.scheduled_at = timezone.now() - timedelta(seconds=1)
+        supplier_order.save(update_fields=["scheduled_at"])
+        process_due_supplier_orders()
+
+        place_order.assert_called_once_with(
+            offer.supplier,
+            SupplierOffer.OfferType.RENTAL,
+            offer.service_id,
+            "",
+        )
+        rental_payment.refresh_from_db()
+        supplier_order.refresh_from_db()
+        self.assertEqual(rental_payment.status, Transaction.Status.COMPLETED)
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.COMPLETED)
+        self.assertEqual(supplier_order.provider_reference, "FXP-RENTAL-123")
+        self.assertTrue(supplier_order.provider_login_password_encrypted)
+        self.assertNotIn("hidden-pass", supplier_order.provider_login_password_encrypted)
+        self.assertEqual(
+            supplier_order.get_provider_login_password(),
+            "hidden-pass",
+        )
+        self.assertEqual(supplier_order.provider_login_expires_at, rental_expiry)
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("10.00"))
+
+        history = self.client.get(reverse("rental_history"))
+        self.assertContains(history, "Supplier rental")
+        self.assertContains(history, "Your supplier rental is ready.")
+        self.assertContains(history, "rental-user")
+        self.assertContains(history, "hidden-pass")
+        self.assertNotContains(history, "rental-customer@example.com")
+        self.client.force_login(self.platform_owner)
+        staff_history = self.client.get(reverse("supplier_order_manager"))
+        self.assertNotContains(staff_history, "rental-user")
+        self.assertNotContains(staff_history, "hidden-pass")
 
     def test_reseller_currency_converts_catalog_offers_and_wallet_balance(self):
         self.user.role = get_user_model().Role.RESELLER
@@ -653,25 +772,134 @@ class ToolMarketplaceTests(TestCase):
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("5.00"))
         order.refresh_from_db()
-        self.assertEqual(order.status, Transaction.Status.PENDING)
+        self.assertEqual(order.status, Transaction.Status.COMPLETED)
         self.assertEqual(order.amount, Decimal("25.00"))
         self.assertEqual(order.customer_email, "flashx-user@example.com")
         supplier_order.refresh_from_db()
-        self.assertEqual(supplier_order.status, SupplierOrder.Status.PROCESSING)
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.COMPLETED)
         self.assertEqual(supplier_order.provider_reference, "FXP-123")
-        self.assertIn("success", supplier_order.status_message)
-        self.client.force_login(self.platform_owner)
-        review_response = self.client.post(
-            reverse("review_supplier_order", args=[supplier_order.pk]),
-            {"action": "complete", "review_note": "Verified with supplier."},
-            follow=True,
-        )
-        self.assertContains(review_response, "Supplier order marked successful.")
-        order.refresh_from_db()
-        self.assertEqual(order.status, Transaction.Status.COMPLETED)
+        self.assertIn("Automatically completed", supplier_order.status_message)
         self.client.force_login(self.user)
         history = self.client.get(reverse("rental_history"))
         self.assertContains(history, "The account for flashx-user@example.com was activated successfully.")
+
+    @patch("marketplace.order_services.place_flashx_order")
+    def test_flashx_failed_response_refunds_without_staff_review(self, place_order):
+        offer = SupplierOffer.objects.get(service_id="100020")
+        self.wallet.balance = Decimal("30.00")
+        self.wallet.save(update_fields=["balance"])
+        place_order.return_value = MagicMock(
+            status="failed",
+            provider_reference="FXP-FAIL-123",
+            message="The supplier rejected the activation.",
+        )
+
+        self.client.post(
+            reverse("buy_supplier_offer", args=[offer.pk]),
+            {"customer_email": "failed-customer@example.com"},
+        )
+        activation = self.wallet.transactions.get(
+            transaction_type=Transaction.Type.ACTIVATION,
+        )
+        supplier_order = SupplierOrder.objects.get(transaction=activation)
+        supplier_order.scheduled_at = timezone.now() - timedelta(seconds=1)
+        supplier_order.save(update_fields=["scheduled_at"])
+        process_due_supplier_orders()
+
+        activation.refresh_from_db()
+        supplier_order.refresh_from_db()
+        self.wallet.refresh_from_db()
+        self.assertEqual(activation.status, Transaction.Status.FAILED)
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.FAILED)
+        self.assertEqual(supplier_order.provider_reference, "FXP-FAIL-123")
+        self.assertEqual(supplier_order.status_message, "The supplier rejected the activation.")
+        self.assertEqual(
+            self.wallet.balance,
+            Decimal("30.00"),
+        )
+        self.assertTrue(
+            self.wallet.transactions.filter(
+                transaction_type=Transaction.Type.REFUND,
+                status=Transaction.Status.COMPLETED,
+            ).exists(),
+        )
+
+    @patch("marketplace.order_services.place_flashx_order")
+    def test_supplier_balance_error_waits_notifies_admin_and_retries_without_recharge(
+        self,
+        place_order,
+    ):
+        offer = SupplierOffer.objects.get(service_id="100020")
+        self.wallet.balance = Decimal("30.00")
+        self.wallet.save(update_fields=["balance"])
+        place_order.side_effect = SupplierConnectionError(
+            "Supplier order failed with HTTP 400: insufficient balance."
+        )
+
+        self.client.post(
+            reverse("buy_supplier_offer", args=[offer.pk]),
+            {
+                "customer_email": "waiting-customer@example.com",
+                "next": reverse("tool_catalog"),
+            },
+        )
+        activation = self.wallet.transactions.get(
+            transaction_type=Transaction.Type.ACTIVATION,
+        )
+        supplier_order = SupplierOrder.objects.get(transaction=activation)
+        supplier_order.scheduled_at = timezone.now() - timedelta(seconds=1)
+        supplier_order.save(update_fields=["scheduled_at"])
+        process_due_supplier_orders()
+
+        supplier_order.refresh_from_db()
+        activation.refresh_from_db()
+        self.assertTrue(supplier_order.supplier_balance_insufficient)
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.PROCESSING)
+        self.assertEqual(activation.status, Transaction.Status.PENDING)
+        place_order.assert_called_once()
+
+        self.client.force_login(self.user)
+        history = self.client.get(reverse("rental_history"))
+        self.assertContains(history, "Waiting")
+        self.assertContains(history, "waiting for supplier availability")
+
+        self.client.force_login(self.platform_owner)
+        manager_page = self.client.get(reverse("supplier_order_manager"))
+        self.assertContains(manager_page, "supplier account balance is insufficient")
+        self.assertContains(manager_page, "Retry after top-up")
+        retry_response = self.client.post(
+            reverse("review_supplier_order", args=[supplier_order.pk]),
+            {"action": "retry"},
+            follow=True,
+        )
+        self.assertContains(
+            retry_response,
+            "Supplier API retry queued. The customer will not be charged again.",
+        )
+        supplier_order.refresh_from_db()
+        self.wallet.refresh_from_db()
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.QUEUED)
+        self.assertEqual(self.wallet.balance, Decimal("5.00"))
+
+        place_order.side_effect = None
+        place_order.return_value = MagicMock(
+            status="success",
+            provider_reference="FXP-RETRY-123",
+            message="",
+        )
+        process_due_supplier_orders()
+        supplier_order.refresh_from_db()
+        activation.refresh_from_db()
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.COMPLETED)
+        self.assertEqual(activation.status, Transaction.Status.COMPLETED)
+        self.assertEqual(place_order.call_count, 2)
+
+        self.assertEqual(
+            supplier_order.provider_reference,
+            "FXP-RETRY-123",
+        )
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance, Decimal("5.00"))
 
     def test_admin_can_manually_complete_any_open_activation(self):
         offer = SupplierOffer.objects.get(service_id="100020")
@@ -971,6 +1199,47 @@ class ToolMarketplaceTests(TestCase):
         self.assertEqual(result.status, "pending")
         self.assertEqual(result.provider_reference, "FXP-UNKNOWN-STATUS")
 
+    @patch("marketplace.supplier_api.build_opener")
+    def test_flashx_rental_needs_no_email_and_parses_returned_login(self, build_opener):
+        supplier = Supplier.objects.get(name="FlashXPro")
+        supplier.set_api_credentials("fxp_live_test_key")
+        supplier.save(update_fields=["api_credentials_encrypted"])
+        opener = MagicMock()
+        build_opener.return_value = opener
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.getcode.return_value = 200
+        response.read.return_value = json.dumps({
+            "order_id": "FXP-RENTAL-LOGIN",
+            "status": "success",
+            "message": (
+                "Replied\nCopy\nLogin: rental-user | Password: rental-pass\n"
+                "FlashXPro Tool login\n"
+                "Valid until: 2027-01-01T10:00:00+00:00 (UTC)"
+            ),
+        }).encode("utf-8")
+        opener.open.return_value = response
+
+        result = place_flashx_order(
+            supplier,
+            SupplierOffer.OfferType.RENTAL,
+            "15",
+            "",
+        )
+
+        request = opener.open.call_args.args[0]
+        self.assertEqual(
+            json.loads(request.data.decode("utf-8")),
+            {"type": "rental", "item_id": 15},
+        )
+        self.assertEqual(result.status, "success")
+        self.assertEqual(result.rental_username, "rental-user")
+        self.assertEqual(result.rental_password, "rental-pass")
+        self.assertEqual(
+            result.rental_expires_at,
+            datetime(2027, 1, 1, 10, 0, tzinfo=datetime_timezone.utc),
+        )
+
     def test_rental_filter_loads_both_modes_for_instant_filtering(self):
         ToolProduct.objects.create(
             name="Activation Only Tool",
@@ -997,7 +1266,7 @@ class ToolMarketplaceTests(TestCase):
         self.assertContains(response, 'data-rentals="true"')
         self.assertContains(response, 'data-server-credits="true"')
         self.assertNotContains(response, "Rent owned tools")
-        self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
+        self.assertContains(response, "FlashXPro Tool - 24-hour rental")
 
     def test_server_service_cannot_be_configured_as_a_rental_tool(self):
         form = ToolProductForm(data={
@@ -1074,14 +1343,18 @@ class ToolMarketplaceTests(TestCase):
         self.assertIn("Manual Server Activation", [tool.name for tool in listed_tools])
         self.assertEqual(
             {offer.offer_type for offer in response.context["supplier_offers"]},
-            {SupplierOffer.OfferType.ACTIVATION, SupplierOffer.OfferType.CREDITS},
+            {
+                SupplierOffer.OfferType.RENTAL,
+                SupplierOffer.OfferType.ACTIVATION,
+                SupplierOffer.OfferType.CREDITS,
+            },
         )
         self.assertEqual(response.context["selected_service"], "server-credits")
         self.assertContains(response, "Manual Server Activation")
         self.assertContains(response, "FlashXPro Tool - 3-month activation")
         self.assertContains(response, "FlashXPro Credit Pack")
         self.assertContains(response, "AMT Tool")
-        self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
+        self.assertContains(response, "FlashXPro Tool - 24-hour rental")
 
     def test_legacy_server_services_filter_maps_to_combined_catalog(self):
         response = self.client.get(
@@ -1090,7 +1363,7 @@ class ToolMarketplaceTests(TestCase):
 
         self.assertEqual(response.context["selected_service"], "server-credits")
         self.assertContains(response, "FlashXPro Tool - 3-month activation")
-        self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
+        self.assertContains(response, "FlashXPro Tool - 24-hour rental")
 
     def test_short_rentals_and_manual_frequently_bought_badge(self):
         self.amt.rental_duration_value = 24
@@ -1800,26 +2073,48 @@ class ToolMarketplaceTests(TestCase):
         self.assertContains(owner_wallet_page, "Sale income")
         self.assertContains(owner_wallet_page, "+2.00 USDT")
 
-    def test_insufficient_balance_is_recorded_as_rejected_without_debit(self):
+    def test_insufficient_balance_does_not_create_order_history_or_debit(self):
         self.client.post(reverse("rent_tool", args=[self.amt.pk]), {"days": "1"})
         self.client.post(
             reverse("buy_credits", args=[self.amt.pk]),
             {"quantity": "1", "customer_email": "customer@example.com"},
         )
 
-        rental = Rental.objects.get(client=self.user)
-        self.assertEqual(rental.process_status, Rental.ProcessStatus.REJECTED)
-        self.assertIn("insufficient wallet balance", rental.process_message)
+        self.assertFalse(Rental.objects.filter(client=self.user).exists())
         self.assertFalse(CreditBalance.objects.filter(user=self.user).exists())
-        self.assertEqual(self.wallet.transactions.count(), 1)
-        failed_transaction = self.wallet.transactions.get()
-        self.assertEqual(failed_transaction.status, Transaction.Status.FAILED)
-        self.assertEqual(failed_transaction.amount, Decimal("0.50"))
-        self.assertEqual(failed_transaction.description.find("Rejected"), 0)
+        self.assertFalse(self.wallet.transactions.exists())
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("0.00"))
         self.platform_owner.wallet.refresh_from_db()
         self.assertEqual(self.platform_owner.wallet.balance, Decimal("0.00"))
+
+    @patch("marketplace.order_services.place_flashx_order")
+    def test_insufficient_wallet_does_not_create_flashx_order_or_history(
+        self,
+        place_order,
+    ):
+        offer = SupplierOffer.objects.get(service_id="100020")
+        self.wallet.balance = Decimal("5.00")
+        self.wallet.save(update_fields=["balance"])
+
+        response = self.client.post(
+            reverse("buy_supplier_offer", args=[offer.pk]),
+            {
+                "customer_email": "customer@example.com",
+                "next": reverse("tool_catalog"),
+            },
+            follow=True,
+        )
+
+        self.assertContains(response, 'data-low-balance-popup')
+        self.assertContains(response, "No order was placed and no funds were charged.")
+        self.assertContains(response, offer.name)
+        self.assertContains(response, "20.00 USDT")
+        self.assertFalse(self.wallet.transactions.exists())
+        self.assertFalse(SupplierOrder.objects.exists())
+        place_order.assert_not_called()
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance, Decimal("5.00"))
 
     def test_low_balance_prompt_tracks_the_selected_order_and_shortfall(self):
         self.wallet.balance = Decimal("0.25")
@@ -1840,6 +2135,7 @@ class ToolMarketplaceTests(TestCase):
         )
         rental_page = self.client.get(reverse("tool_catalog"))
         self.assertContains(rental_page, 'data-low-balance-popup')
+        self.assertContains(rental_page, "No order was placed and no funds were charged.")
         self.assertContains(rental_page, "AMT Tool")
         self.assertContains(rental_page, "0.25 USDT</dd>")
         self.assertContains(rental_page, "Minimum deposit")

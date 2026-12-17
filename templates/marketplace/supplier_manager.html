@@ -57,7 +57,7 @@
                     <button class="button button-small" type="submit">{% if editing_supplier %}Save supplier{% else %}Add supplier{% endif %}</button>
                     {% if editing_supplier %}<a class="action-button" href="{% url 'supplier_manager' %}">Cancel</a>{% endif %}
                 </div>
-                <p class="demo-note">REST suppliers need an HTTPS API URL and credentials; use Test connection to check the endpoints. Choose Manual fulfillment when staff will verify and complete orders without an API.</p>
+                <p class="demo-note">REST suppliers need an HTTPS API URL and credentials. Use Test connection to verify access and Sync catalog to import services; new services stay hidden until priced. Choose Manual fulfillment for orders completed without an API.</p>
             </form>
         </section>
 
@@ -82,6 +82,10 @@
                                         <form method="post" action="{% url 'test_supplier_connection' supplier.id %}">
                                             {% csrf_token %}
                                             <button class="action-button" type="submit">Test connection</button>
+                                        </form>
+                                        <form method="post" action="{% url 'sync_supplier_catalog' supplier.id %}">
+                                            {% csrf_token %}
+                                            <button class="action-button" type="submit">Sync catalog</button>
                                         </form>
                                     {% endif %}
                                 </td>

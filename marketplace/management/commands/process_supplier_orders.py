@@ -7,7 +7,7 @@ from marketplace.order_services import process_due_supplier_orders
 
 
 class Command(BaseCommand):
-    help = "Submit due supplier orders and leave unconfirmed orders for staff review."
+    help = "Process due supplier orders; leave manual or unclear results for staff review."
 
     def add_arguments(self, parser):
         parser.add_argument(

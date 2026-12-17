@@ -117,9 +117,13 @@
         <div class="home-product-grid">
             {% for tool in rental_tools %}
                 {% include "partials/_home_tool_tile.html" with tool=tool tile_section="rentals" %}
-            {% empty %}
-                <p class="home-empty">No rental tools are available right now.</p>
             {% endfor %}
+            {% for offer in rental_offers %}
+                {% include "partials/_home_offer_tile.html" with offer=offer tile_section="rentals" %}
+            {% endfor %}
+            {% if not rental_tools and not rental_offers %}
+                <p class="home-empty">No rental tools are available right now.</p>
+            {% endif %}
         </div>
     </section>
 

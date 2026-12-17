@@ -7,15 +7,49 @@ from django.utils import timezone
 from wallet.models import Transaction, Wallet
 from wallet.services import record_platform_sale
 
-from .models import SupplierOrder
-from .supplier_api import SupplierConnectionError, place_flashx_order
+from .models import SupplierOffer, SupplierOrder
+from .supplier_api import (
+    SupplierConnectionError,
+    place_flashx_order,
+    redact_rental_credentials,
+)
 
 
 logger = logging.getLogger(__name__)
 
 
+def _is_insufficient_supplier_balance(message):
+    message = message.casefold()
+    return any(
+        phrase in message
+        for phrase in (
+            "insufficient balance",
+            "insufficient funds",
+            "not enough balance",
+            "balance is not enough",
+            "balance too low",
+        )
+    )
+
+
+def _supplier_balance_status_message(message):
+    return (
+        f"{SupplierOrder.SUPPLIER_BALANCE_INSUFFICIENT_PREFIX} {message}"
+    )
+
+
 @transaction.atomic
-def complete_supplier_order(order_id, reviewer=None, note="", allow_open=False):
+def complete_supplier_order(
+    order_id,
+    reviewer=None,
+    note="",
+    allow_open=False,
+    allow_submitting=False,
+    provider_reference="",
+    rental_username="",
+    rental_password="",
+    rental_expires_at=None,
+):
     order = SupplierOrder.objects.select_for_update().select_related(
         "transaction",
         "offer",
@@ -24,6 +58,11 @@ def complete_supplier_order(order_id, reviewer=None, note="", allow_open=False):
     if allow_open:
         allowed_statuses = (
             SupplierOrder.Status.QUEUED,
+            SupplierOrder.Status.SUBMITTING,
+            SupplierOrder.Status.PROCESSING,
+        )
+    elif allow_submitting:
+        allowed_statuses = (
             SupplierOrder.Status.SUBMITTING,
             SupplierOrder.Status.PROCESSING,
         )
@@ -50,23 +89,48 @@ def complete_supplier_order(order_id, reviewer=None, note="", allow_open=False):
     order.status_message = (
         "Manually confirmed with the distributor."
         if allow_open
-        else "Marked successful after supplier review."
+        else (
+            "Automatically completed after supplier confirmation."
+            if reviewer is None
+            else "Marked successful after supplier review."
+        )
     )
+    if provider_reference:
+        order.provider_reference = provider_reference[:128]
+    if rental_username and rental_password:
+        order.set_provider_login(
+            rental_username,
+            rental_password,
+            rental_expires_at,
+        )
     order.save(update_fields=(
         "status",
         "reviewed_by",
         "reviewed_at",
         "review_note",
         "status_message",
+        "provider_reference",
+        "provider_login_username",
+        "provider_login_password_encrypted",
+        "provider_login_expires_at",
         "updated_at",
     ))
     return True
 
 
 @transaction.atomic
-def fail_supplier_order(order_id, reviewer=None, note=""):
+def fail_supplier_order(
+    order_id,
+    reviewer=None,
+    note="",
+    allow_submitting=False,
+    provider_reference="",
+):
     order = SupplierOrder.objects.select_for_update().get(pk=order_id)
-    if order.status != SupplierOrder.Status.PROCESSING:
+    allowed_statuses = (SupplierOrder.Status.PROCESSING,)
+    if allow_submitting:
+        allowed_statuses += (SupplierOrder.Status.SUBMITTING,)
+    if order.status not in allowed_statuses:
         return False
 
     supplier_transaction = Transaction.objects.select_for_update().get(
@@ -92,13 +156,19 @@ def fail_supplier_order(order_id, reviewer=None, note=""):
     order.reviewed_by = reviewer
     order.reviewed_at = timezone.now() if reviewer else None
     order.review_note = note.strip()[:255]
-    order.status_message = note.strip()[:255]
+    order.status_message = (
+        note.strip()[:255]
+        or "Supplier reported failure; payment refunded."
+    )
+    if provider_reference:
+        order.provider_reference = provider_reference[:128]
     order.save(update_fields=(
         "status",
         "reviewed_by",
         "reviewed_at",
         "review_note",
         "status_message",
+        "provider_reference",
         "updated_at",
     ))
     return True
@@ -126,6 +196,22 @@ def mark_supplier_order_processing(order_id, message="", provider_reference=""):
     return True
 
 
+@transaction.atomic
+def queue_supplier_order_retry(order_id):
+    order = SupplierOrder.objects.select_for_update().get(pk=order_id)
+    if (
+        order.status != SupplierOrder.Status.PROCESSING
+        or not order.supplier_balance_insufficient
+    ):
+        return False
+
+    order.status = SupplierOrder.Status.QUEUED
+    order.scheduled_at = timezone.now()
+    order.status_message = "Retry queued after supplier balance top-up."
+    order.save(update_fields=("status", "scheduled_at", "status_message", "updated_at"))
+    return True
+
+
 def _process_claimed_supplier_order(order_id):
     order = SupplierOrder.objects.select_related(
         "supplier",
@@ -140,18 +226,73 @@ def _process_claimed_supplier_order(order_id):
             order.transaction.customer_email,
         )
     except SupplierConnectionError as error:
-        mark_supplier_order_processing(
-            order.pk,
-            f"Supplier submission needs review: {error}",
+        error_message = str(error)
+        if order.offer.offer_type == SupplierOffer.OfferType.RENTAL:
+            error_message = redact_rental_credentials(error_message)
+        status_message = (
+            _supplier_balance_status_message(error_message)
+            if _is_insufficient_supplier_balance(error_message)
+            else (
+                f"FlashX rental response needs staff review: {error_message}"
+                if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
+                else f"Supplier submission needs review: {error_message}"
+            )
         )
+        mark_supplier_order_processing(order.pk, status_message)
         return
 
-    if result.status == "success":
-        status_message = result.message or "Supplier reported success; awaiting staff review."
+    safe_result_message = (
+        redact_rental_credentials(result.message)
+        if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
+        else result.message
+    )
+    if _is_insufficient_supplier_balance(safe_result_message):
+        status_message = _supplier_balance_status_message(safe_result_message)
+    elif result.status == "success":
+        complete_supplier_order(
+            order.pk,
+            note=(
+                ""
+                if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
+                else result.message
+            ),
+            allow_submitting=True,
+            provider_reference=result.provider_reference,
+            rental_username=(
+                result.rental_username
+                if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
+                else ""
+            ),
+            rental_password=(
+                result.rental_password
+                if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
+                else ""
+            ),
+            rental_expires_at=(
+                result.rental_expires_at
+                if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
+                else None
+            ),
+        )
+        return
     elif result.status == "failed":
-        status_message = result.message or "Supplier reported failure; awaiting staff review."
+        fail_supplier_order(
+            order.pk,
+            note=(
+                "FlashX could not complete the rental; payment refunded."
+                if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
+                else result.message or "Supplier reported failure; payment refunded."
+            ),
+            allow_submitting=True,
+            provider_reference=result.provider_reference,
+        )
+        return
     else:
-        status_message = result.message or "Supplier is processing; awaiting staff review."
+        status_message = (
+            "FlashX is still processing the rental."
+            if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
+            else result.message or "Supplier is still processing the order."
+        )
     mark_supplier_order_processing(
         order.pk,
         status_message,

@@ -165,6 +165,11 @@ urlpatterns = [
         name='test_supplier_connection',
     ),
     path(
+        'admin-panel/suppliers/<int:supplier_id>/sync/',
+        marketplace_views.sync_supplier_catalog,
+        name='sync_supplier_catalog',
+    ),
+    path(
         'admin-panel/supplier-orders/',
         marketplace_views.supplier_order_manager,
         name='supplier_order_manager',

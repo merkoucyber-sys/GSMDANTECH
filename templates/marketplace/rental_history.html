@@ -68,6 +68,16 @@
                             <section><h3>Order inputs</h3><span>{{ activity.kind }}</span><strong>{{ activity.account|default:"—" }}</strong></section>
                         </div>
                         <section class="order-detail-reply"><h3>Order details</h3><p>{{ activity.details }}</p>
+                            {% if activity.rental_login_username %}
+                                <div class="supplier-rental-credentials">
+                                    <h3>FlashX rental login</h3>
+                                    <p><strong>Login:</strong> <code>{{ activity.rental_login_username }}</code></p>
+                                    <p><strong>Password:</strong> <code>{{ activity.rental_login_password }}</code></p>
+                                    {% if activity.rental_login_expires_at %}
+                                        <p><strong>Valid until:</strong> {{ activity.rental_login_expires_at|date:"Y-m-d H:i T" }}</p>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
                             {% if activity.rental and activity.rental.process_status == 'success' and activity.rental.is_current %}
                                 <a class="action-button" href="{% url 'rental_access' activity.rental.id %}">View account</a>
                             {% endif %}

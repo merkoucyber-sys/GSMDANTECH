@@ -7,13 +7,14 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
-from django.db.models import DecimalField, ExpressionWrapper, F, Value
+from django.db.models import DecimalField, ExpressionWrapper, F, Q, Value
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from .catalog_sync import sync_flashx_catalog
 from .forms import (
     CreditPurchaseForm,
     ResellerPriceForm,
@@ -43,7 +44,11 @@ from .supplier_api import (
     SupplierConnectionError,
     test_flashx_connection,
 )
-from .order_services import complete_supplier_order, fail_supplier_order
+from .order_services import (
+    complete_supplier_order,
+    fail_supplier_order,
+    queue_supplier_order_retry,
+)
 from wallet.models import Transaction, Wallet
 from wallet.currencies import convert_usdt, exchange_rate_for
 from wallet.services import record_platform_sale
@@ -67,7 +72,8 @@ def _prompt_for_wallet_top_up(request, item_name, amount):
     }
     messages.error(
         request,
-        "Insufficient wallet balance. No funds were charged. Add the shortfall to continue.",
+        "Insufficient wallet balance. No order was placed and no funds were charged. "
+        "Add the shortfall to continue.",
         extra_tags="insufficient-balance",
     )
 
@@ -89,6 +95,7 @@ def _record_rental_result(user, tool, process_status, message, amount=Decimal("0
 
 
 @login_required
+@never_cache
 def rental_history(request):
     expire_tool_accounts()
     rentals = Rental.objects.filter(client=request.user).select_related("tool", "client")
@@ -117,16 +124,27 @@ def rental_history(request):
             ),
             "amount": rental.total_amount,
             "rental": rental,
+            "rental_login_username": "",
+            "rental_login_password": "",
+            "rental_login_expires_at": None,
         }
         for rental in rentals
     ]
     supplier_orders = Transaction.objects.filter(
         wallet__user=request.user,
-        transaction_type__in=(
+    ).filter(
+        Q(transaction_type__in=(
             Transaction.Type.CREDITS,
             Transaction.Type.ACTIVATION,
-        ),
-    ).select_related("supplier_order__supplier")
+        ))
+        | Q(
+            transaction_type=Transaction.Type.RENTAL,
+            supplier_order__isnull=False,
+        )
+    ).select_related(
+        "supplier_order__supplier",
+        "supplier_order__offer",
+    )
     for order in supplier_orders:
         status_labels = {
             Transaction.Status.PENDING: ("pending", "In progress"),
@@ -134,30 +152,71 @@ def rental_history(request):
             Transaction.Status.FAILED: ("failed", "Failed"),
         }
         status, status_label = status_labels[order.status]
-        customer_email = order.customer_email or request.user.email
         supplier_order = getattr(order, "supplier_order", None)
-        if order.status == Transaction.Status.COMPLETED:
-            details = (
-                f"Credits were added to {customer_email}. Please check your account."
-                if order.transaction_type == Transaction.Type.CREDITS
-                else f"The account for {customer_email} was activated successfully."
+        customer_email = order.customer_email or (
+            ""
+            if (
+                order.transaction_type == Transaction.Type.RENTAL
+                and supplier_order
+                and supplier_order.supplier.integration_type == Supplier.IntegrationType.REST
             )
+            else request.user.email
+        )
+        if order.status == Transaction.Status.COMPLETED:
+            if order.transaction_type == Transaction.Type.CREDITS:
+                details = (
+                    f"Credits were added to {customer_email}. Please check your account."
+                )
+            elif order.transaction_type == Transaction.Type.RENTAL:
+                details = (
+                    "Your supplier rental is ready. Use the login details below."
+                    if supplier_order and supplier_order.has_provider_login
+                    else "Your supplier rental was completed successfully."
+                )
+            else:
+                details = f"The account for {customer_email} was activated successfully."
         elif supplier_order and order.status == Transaction.Status.FAILED:
             reason = (
                 supplier_order.review_note
                 or supplier_order.status_message
                 or "The supplier could not fulfill the request."
             )
+            order_target = f" for {customer_email}" if customer_email else ""
             details = (
-                f"Your request for {customer_email} was rejected. Reason: {reason} "
+                f"Your request{order_target} was rejected. Reason: {reason} "
                 "The amount was returned to your wallet."
             )
             status_label = "Rejected"
         elif supplier_order and supplier_order.status == SupplierOrder.Status.QUEUED:
+            order_type = (
+                "rental"
+                if order.transaction_type == Transaction.Type.RENTAL
+                else "order"
+            )
+            order_target = f" for {customer_email}" if customer_email else ""
             details = (
-                f"Your order for {customer_email} is queued. Please allow 2–5 minutes "
+                f"Your {order_type}{order_target} is queued. Please allow 2–5 minutes "
                 "for processing, then refresh this page for updates."
             )
+        elif (
+            supplier_order
+            and supplier_order.supplier_balance_insufficient
+        ):
+            request_type = (
+                "activation request"
+                if order.transaction_type == Transaction.Type.ACTIVATION
+                else (
+                    "rental request"
+                    if order.transaction_type == Transaction.Type.RENTAL
+                    else "order"
+                )
+            )
+            order_target = f" for {customer_email}" if customer_email else ""
+            details = (
+                f"Your {request_type}{order_target} is waiting for supplier "
+                "availability. We will update this order once processing resumes."
+            )
+            status_label = "Waiting"
         elif (
             supplier_order
             and supplier_order.supplier.integration_type == Supplier.IntegrationType.MANUAL
@@ -165,27 +224,47 @@ def rental_history(request):
             request_type = (
                 "activation request"
                 if order.transaction_type == Transaction.Type.ACTIVATION
-                else "order"
+                else (
+                    "rental request"
+                    if order.transaction_type == Transaction.Type.RENTAL
+                    else "order"
+                )
             )
+            order_target = f" for {customer_email}" if customer_email else ""
             details = (
-                f"Your {request_type} for {customer_email} is awaiting manual review. "
+                f"Your {request_type}{order_target} is awaiting manual review. "
                 "Staff will update its status after checking with the distributor."
             )
         elif supplier_order and supplier_order.status == SupplierOrder.Status.SUBMITTING:
-            details = f"Your order for {customer_email} is being submitted to the supplier."
+            order_target = f" for {customer_email}" if customer_email else ""
+            details = f"Your order{order_target} is being submitted to the supplier."
         elif supplier_order:
-            details = (
-                f"Your order for {customer_email} is still processing. "
-                "Refresh this page for updates."
-            )
+            order_target = f" for {customer_email}" if customer_email else ""
+            details = f"Your order{order_target} is still processing. Refresh for updates."
         else:
             details = order.description
+        rental_login_username = ""
+        rental_login_password = ""
+        rental_login_expires_at = None
+        if (
+            order.status == Transaction.Status.COMPLETED
+            and order.transaction_type == Transaction.Type.RENTAL
+            and supplier_order
+            and supplier_order.has_provider_login
+        ):
+            rental_login_username = supplier_order.provider_login_username
+            rental_login_password = supplier_order.get_provider_login_password()
+            rental_login_expires_at = supplier_order.provider_login_expires_at
         activities.append({
             "title": order.description,
             "kind": (
                 "Supplier activation"
                 if order.transaction_type == Transaction.Type.ACTIVATION
-                else "Tool credits"
+                else (
+                    "Supplier rental"
+                    if order.transaction_type == Transaction.Type.RENTAL
+                    else "Tool credits"
+                )
             ),
             "account": customer_email,
             "created_at": order.created_at,
@@ -196,6 +275,9 @@ def rental_history(request):
             "details": details,
             "amount": order.amount,
             "rental": None,
+            "rental_login_username": rental_login_username,
+            "rental_login_password": rental_login_password,
+            "rental_login_expires_at": rental_login_expires_at,
         })
     activities.sort(key=lambda activity: activity["created_at"], reverse=True)
     return render(request, "marketplace/rental_history.html", {
@@ -222,6 +304,7 @@ def tool_catalog(request):
         is_active=True,
         supplier__is_active=True,
         offer_type__in=(
+            SupplierOffer.OfferType.RENTAL,
             SupplierOffer.OfferType.ACTIVATION,
             SupplierOffer.OfferType.CREDITS,
         ),
@@ -385,6 +468,31 @@ def test_supplier_connection(request, supplier_id):
     return redirect("supplier_manager")
 
 
+@user_passes_test(lambda user: user.is_active and user.is_superuser, login_url="login")
+@require_POST
+def sync_supplier_catalog(request, supplier_id):
+    supplier = get_object_or_404(Supplier, pk=supplier_id)
+    if not supplier.is_active:
+        messages.error(request, "Activate this supplier before syncing its catalog.")
+    elif supplier.integration_type != Supplier.IntegrationType.REST:
+        messages.error(request, "Only REST API suppliers can sync a catalog.")
+    else:
+        try:
+            created_count, updated_count = sync_flashx_catalog(supplier)
+        except (ImproperlyConfigured, SupplierConnectionError) as error:
+            messages.error(request, f"Supplier catalog sync failed: {error}")
+        else:
+            messages.success(
+                request,
+                f"Catalog synced: {created_count} new service"
+                f"{'s' if created_count != 1 else ''} hidden until priced; "
+                f"{updated_count} existing service"
+                f"{'s' if updated_count != 1 else ''} updated. Existing customer "
+                "prices were preserved.",
+            )
+    return redirect("supplier_manager")
+
+
 def _supplier_form_view(request, supplier=None):
     if request.method == "POST":
         form = SupplierForm(request.POST, instance=supplier)
@@ -429,6 +537,12 @@ def supplier_order_manager(request):
                 SupplierOrder.Status.FAILED,
             ),
         )[:50],
+        "supplier_balance_alert_count": orders.filter(
+            status=SupplierOrder.Status.PROCESSING,
+            status_message__startswith=(
+                SupplierOrder.SUPPLIER_BALANCE_INSUFFICIENT_PREFIX
+            ),
+        ).count(),
     })
 
 
@@ -480,6 +594,17 @@ def review_supplier_order(request, order_id):
                 messages.success(request, "Supplier order marked failed and refunded.")
         else:
             messages.warning(request, "Only processing orders can be reviewed.")
+    elif action == "retry":
+        if queue_supplier_order_retry(order_id):
+            messages.success(
+                request,
+                "Supplier API retry queued. The customer will not be charged again.",
+            )
+        else:
+            messages.warning(
+                request,
+                "This order is not waiting on a supplier balance top-up.",
+            )
     else:
         messages.error(request, "Choose success or failure for this supplier order.")
     return redirect("supplier_order_manager")
@@ -678,22 +803,6 @@ def rent_tool(request, tool_id):
     amount = rental_price.quantize(Decimal("0.01"))
     wallet, _ = Wallet.objects.select_for_update().get_or_create(user=request.user)
     if wallet.balance < amount:
-        message = "Rejected: insufficient wallet balance. No funds were charged."
-        _record_rental_result(
-            request.user,
-            tool,
-            Rental.ProcessStatus.REJECTED,
-            message,
-            amount,
-        )
-        Transaction.objects.create(
-            wallet=wallet,
-            transaction_type=Transaction.Type.RENTAL,
-            amount=amount,
-            status=Transaction.Status.FAILED,
-            description=f"Rejected {tool.name} rental: insufficient balance",
-            reference=f"RNT-{secrets.token_hex(8).upper()}",
-        )
         _prompt_for_wallet_top_up(request, tool.name, amount)
         return _action_redirect(request)
 
@@ -852,17 +961,14 @@ def buy_supplier_offer(request, offer_id):
         is_active=True,
         supplier__is_active=True,
     )
-    if offer.offer_type == SupplierOffer.OfferType.RENTAL:
-        messages.error(
-            request,
-            "Supplier rentals are not available. Choose an owned tool with available rental credentials.",
-        )
-        return _action_redirect(request)
-    email_form = CreditPurchaseForm(request.POST)
-    if not email_form.is_valid():
-        messages.error(request, "Enter a valid email registered with the service provider.")
-        return _action_redirect(request)
-    customer_email = email_form.cleaned_data["customer_email"]
+    requires_email = offer.requires_registered_email
+    customer_email = ""
+    if requires_email:
+        email_form = CreditPurchaseForm(request.POST)
+        if not email_form.is_valid():
+            messages.error(request, "Enter a valid email registered with the service provider.")
+            return _action_redirect(request)
+        customer_email = email_form.cleaned_data["customer_email"]
 
     amount = offer.price.quantize(Decimal("0.01"))
     if amount < Decimal("0.01"):
@@ -871,20 +977,6 @@ def buy_supplier_offer(request, offer_id):
 
     wallet, _ = Wallet.objects.select_for_update().get_or_create(user=request.user)
     if wallet.balance < amount:
-        reference = f"SUP-{secrets.token_hex(8).upper()}"
-        Transaction.objects.create(
-            wallet=wallet,
-            transaction_type=(
-                Transaction.Type.ACTIVATION
-                if offer.offer_type == SupplierOffer.OfferType.ACTIVATION
-                else Transaction.Type.CREDITS
-            ),
-            amount=amount,
-            status=Transaction.Status.FAILED,
-            description=f"Rejected {offer.name}: insufficient balance",
-            reference=reference,
-            customer_email=customer_email,
-        )
         _prompt_for_wallet_top_up(request, offer.name, amount)
         return _action_redirect(request)
 
@@ -896,7 +988,11 @@ def buy_supplier_offer(request, offer_id):
         transaction_type=(
             Transaction.Type.ACTIVATION
             if offer.offer_type == SupplierOffer.OfferType.ACTIVATION
-            else Transaction.Type.CREDITS
+            else (
+                Transaction.Type.RENTAL
+                if offer.offer_type == SupplierOffer.OfferType.RENTAL
+                else Transaction.Type.CREDITS
+            )
         ),
         amount=amount,
         status=Transaction.Status.PENDING,
@@ -928,24 +1024,34 @@ def buy_supplier_offer(request, offer_id):
             else ""
         ),
     )
-    if manual_fulfillment and is_activation:
-        message = (
-            f"Your activation request for {customer_email} was sent for manual review. "
-            "Staff will update your order after checking with the distributor."
+    if manual_fulfillment:
+        request_type = (
+            "activation request"
+            if is_activation
+            else (
+                "rental request"
+                if offer.offer_type == SupplierOffer.OfferType.RENTAL
+                else "credit order"
+            )
         )
-    elif manual_fulfillment:
+        order_target = f" for {customer_email}" if customer_email else ""
         message = (
-            f"Your credit order for {customer_email} was sent for manual review. "
+            f"Your {request_type}{order_target} was sent for manual review. "
             "Staff will update your order after checking with the distributor."
-        )
-    elif is_activation:
-        message = (
-            f"Your activation for {customer_email} has been queued. "
-            "Please allow 2–5 minutes for processing. Refresh order history for updates."
         )
     else:
+        request_type = (
+            "activation"
+            if is_activation
+            else (
+                "rental"
+                if offer.offer_type == SupplierOffer.OfferType.RENTAL
+                else "credit order"
+            )
+        )
+        order_target = f" for {customer_email}" if customer_email else ""
         message = (
-            f"Your credit order for {customer_email} has been queued. "
+            f"Your {request_type}{order_target} has been queued. "
             "Please allow 2–5 minutes for processing. Refresh order history for updates."
         )
     messages.info(
@@ -953,7 +1059,15 @@ def buy_supplier_offer(request, offer_id):
         message,
         extra_tags=" ".join((
             "order-success",
-            "activation-order-success" if is_activation else "credit-order-success",
+            (
+                "activation-order-success"
+                if is_activation
+                else (
+                    "rental-order-success"
+                    if offer.offer_type == SupplierOffer.OfferType.RENTAL
+                    else "credit-order-success"
+                )
+            ),
             "order-pending",
         )),
     )

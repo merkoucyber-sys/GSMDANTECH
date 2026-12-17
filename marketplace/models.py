@@ -157,6 +157,16 @@ class SupplierOffer(models.Model):
             self.OfferType.ACTIVATION,
             self.OfferType.CREDITS,
         )
+        if (
+            self.offer_type == self.OfferType.RENTAL
+            and self.supplier_id
+            and self.supplier.integration_type == Supplier.IntegrationType.MANUAL
+        ):
+            self.requires_registered_email = True
+        if kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {
+                "requires_registered_email",
+            }
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -164,6 +174,8 @@ class SupplierOffer(models.Model):
 
 
 class SupplierOrder(models.Model):
+    SUPPLIER_BALANCE_INSUFFICIENT_PREFIX = "Supplier account balance insufficient:"
+
     class Status(models.TextChoices):
         QUEUED = "queued", "Queued"
         SUBMITTING = "submitting", "Submitting"
@@ -195,6 +207,9 @@ class SupplierOrder(models.Model):
     submitted_at = models.DateTimeField(null=True, blank=True)
     provider_reference = models.CharField(max_length=128, blank=True, db_index=True)
     status_message = models.CharField(max_length=255, blank=True)
+    provider_login_username = models.CharField(max_length=254, blank=True)
+    provider_login_password_encrypted = models.TextField(blank=True, editable=False)
+    provider_login_expires_at = models.DateTimeField(null=True, blank=True)
     reviewed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -212,6 +227,27 @@ class SupplierOrder(models.Model):
 
     def __str__(self):
         return f"{self.offer.name} for {self.transaction.customer_email} ({self.status})"
+
+    @property
+    def supplier_balance_insufficient(self):
+        return self.status_message.startswith(
+            self.SUPPLIER_BALANCE_INSUFFICIENT_PREFIX,
+        )
+
+    @property
+    def has_provider_login(self):
+        return bool(
+            self.provider_login_username
+            and self.provider_login_password_encrypted
+        )
+
+    def set_provider_login(self, username, password, expires_at=None):
+        self.provider_login_username = username[:254]
+        self.provider_login_password_encrypted = encrypt_secret(password)
+        self.provider_login_expires_at = expires_at
+
+    def get_provider_login_password(self):
+        return decrypt_secret(self.provider_login_password_encrypted)
 
 
 class ResellerPrice(models.Model):

@@ -50,6 +50,10 @@ def home(request):
         offer for offer in supplier_offers
         if offer.offer_type != SupplierOffer.OfferType.RENTAL
     ]
+    rental_offers = [
+        offer for offer in supplier_offers
+        if offer.offer_type == SupplierOffer.OfferType.RENTAL
+    ]
     for offer in supplier_offers:
         offer.display_price = convert_usdt(offer.price, display_currency)
 
@@ -68,6 +72,7 @@ def home(request):
         "rental_tools": rental_tools,
         "supplier_offers": supplier_offers,
         "activation_offers": activation_offers,
+        "rental_offers": rental_offers,
         "suppliers": Supplier.objects.filter(
             is_active=True,
             offers__is_active=True,

@@ -208,6 +208,7 @@ class SupplierOfferCreateForm(forms.ModelForm):
             is_active=True,
         ).order_by("name")
         self.fields["offer_type"].choices = (
+            (SupplierOffer.OfferType.RENTAL, "Rental"),
             (SupplierOffer.OfferType.ACTIVATION, "Activation"),
             (SupplierOffer.OfferType.CREDITS, "Credits"),
         )

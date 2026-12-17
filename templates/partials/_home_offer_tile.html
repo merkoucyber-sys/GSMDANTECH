@@ -2,7 +2,7 @@
     id="{{ tile_section }}-offer-{{ offer.id }}"
     class="home-product-tile"
     type="button"
-    data-home-categories="{% if offer.offer_type == 'activation' %}activations{% else %}credits{% endif %}"
+    data-home-categories="{% if offer.offer_type == 'rental' %}rentals{% elif offer.offer_type == 'activation' %}activations{% else %}credits{% endif %}"
     data-home-search="{{ offer.name }} {{ offer.supplier.name }} {{ offer.get_offer_type_display }}"
     data-order-dialog-open="home-order-offer-{{ tile_section }}-{{ offer.id }}"
     aria-haspopup="dialog"
@@ -33,15 +33,17 @@
             <span>Price {{ offer.display_price|floatformat:2 }} {{ display_currency }}</span>
         </div>
         <div class="home-product-actions">
-            {% if offer.offer_type == "rental" %}
-                <p class="home-rental-unavailable">Supplier rentals are not available. Choose an owned tool to rent.</p>
-            {% elif request.user.is_authenticated %}
+            {% if request.user.is_authenticated %}
                 <form method="post" action="{% url 'buy_supplier_offer' offer.id %}" class="home-supplier-order-form">
                     {% csrf_token %}
                     <input type="hidden" name="next" value="/">
-                    <label class="home-form-label" for="home-offer-email-{{ tile_section }}-{{ offer.id }}">Registered service email</label>
-                    <input id="home-offer-email-{{ tile_section }}-{{ offer.id }}" class="home-service-email" type="email" name="customer_email" value="{{ request.user.email }}" maxlength="254" autocomplete="email" required>
-                    <button class="button button-small" type="submit">{% if offer.offer_type == "activation" %}Activate{% else %}Buy credits{% endif %}</button>
+                    {% if offer.requires_registered_email %}
+                        <label class="home-form-label" for="home-offer-email-{{ tile_section }}-{{ offer.id }}">Registered service email</label>
+                        <input id="home-offer-email-{{ tile_section }}-{{ offer.id }}" class="home-service-email" type="email" name="customer_email" value="{{ request.user.email }}" maxlength="254" autocomplete="email" required>
+                    {% elif offer.offer_type == "rental" %}
+                        <p class="home-rental-credentials-note">No email needed. FlashX will provide the rental login in your order history.</p>
+                    {% endif %}
+                    <button class="button button-small" type="submit">{% if offer.offer_type == "activation" %}Activate{% elif offer.offer_type == "rental" %}Rent now{% else %}Buy credits{% endif %}</button>
                 </form>
             {% else %}
                 <a class="button button-small home-order-login" href="{% url 'login' %}?next=%2F%23{{ tile_section }}-offer-{{ offer.id }}">Log in to order</a>

@@ -1,5 +1,7 @@
 import json
+import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -14,6 +16,9 @@ class FlashXOrderResult:
     provider_reference: str
     status: str
     message: str = ""
+    rental_username: str = ""
+    rental_password: str = ""
+    rental_expires_at: datetime | None = None
 
 
 class _NoRedirectHandler(HTTPRedirectHandler):
@@ -67,6 +72,141 @@ def test_flashx_connection(supplier):
     _request_json(f"{base_url}/catalog", api_key)
 
 
+def fetch_flashx_catalog(supplier):
+    api_key = supplier.get_api_credentials().strip()
+    if not api_key:
+        raise SupplierConnectionError("No API key is configured for this supplier.")
+
+    parsed_url = urlsplit(supplier.api_base_url)
+    if parsed_url.scheme != "https" or not parsed_url.netloc:
+        raise SupplierConnectionError("Supplier API URL must use HTTPS.")
+
+    base_url = supplier.api_base_url.rstrip("/")
+    return _request_json(f"{base_url}/catalog", api_key)
+
+
+def _case_insensitive_value(mapping, *names):
+    if not isinstance(mapping, dict):
+        return ""
+    values = {str(key).casefold(): value for key, value in mapping.items()}
+    for name in names:
+        value = values.get(name.casefold())
+        if value not in (None, ""):
+            return str(value).strip()
+    return ""
+
+
+def _rental_login_details(order, payload, message):
+    credentials = (
+        order.get("credentials")
+        or payload.get("credentials")
+        or order.get("login")
+        or payload.get("login")
+    )
+    username = (
+        _case_insensitive_value(
+            credentials,
+            "username",
+            "login",
+            "user",
+            "account_username",
+        )
+        or _case_insensitive_value(
+            order,
+            "username",
+            "login",
+            "user",
+            "account_username",
+        )
+        or _case_insensitive_value(
+            payload,
+            "username",
+            "login",
+            "user",
+            "account_username",
+        )
+    )
+    password = (
+        _case_insensitive_value(
+            credentials,
+            "password",
+            "pass",
+            "account_password",
+        )
+        or _case_insensitive_value(
+            order,
+            "password",
+            "pass",
+            "account_password",
+        )
+        or _case_insensitive_value(
+            payload,
+            "password",
+            "pass",
+            "account_password",
+        )
+    )
+    expiry_value = (
+        _case_insensitive_value(
+            order,
+            "valid_until",
+            "expires_at",
+            "expiry",
+            "expiration",
+        )
+        or _case_insensitive_value(
+            payload,
+            "valid_until",
+            "expires_at",
+            "expiry",
+            "expiration",
+        )
+    )
+    login_match = re.search(
+        r"\bLogin\s*:\s*([^\s|,\r\n]+)\s*(?:\|\s*)?Password\s*:\s*([^\s|,\r\n]+)",
+        message,
+        re.IGNORECASE,
+    )
+    if login_match:
+        username = username or login_match.group(1)
+        password = password or login_match.group(2)
+    expiry_match = re.search(
+        r"\bValid until\s*:\s*([^\r\n]+)",
+        message,
+        re.IGNORECASE,
+    )
+    if expiry_match:
+        expiry_value = expiry_value or expiry_match.group(1).strip()
+
+    expires_at = None
+    if expiry_value:
+        expiry_value = re.sub(r"\s*\(UTC\)\s*$", "", expiry_value, flags=re.IGNORECASE)
+        if expiry_value.endswith("Z"):
+            expiry_value = f"{expiry_value[:-1]}+00:00"
+        try:
+            expires_at = datetime.fromisoformat(expiry_value)
+        except ValueError:
+            expires_at = None
+        if expires_at and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return username, password, expires_at
+
+
+def redact_rental_credentials(message):
+    message = re.sub(
+        r"\bLogin\s*:\s*[^\r\n]*",
+        "Rental login details redacted.",
+        message,
+        flags=re.IGNORECASE,
+    )
+    return re.sub(
+        r"\bPassword\s*:\s*[^\r\n]*",
+        "Password details redacted.",
+        message,
+        flags=re.IGNORECASE,
+    )
+
+
 def place_flashx_order(supplier, offer_type, item_id, customer_email):
     api_key = supplier.get_api_credentials().strip()
     if not api_key:
@@ -82,11 +222,13 @@ def place_flashx_order(supplier, offer_type, item_id, customer_email):
         raise SupplierConnectionError("The FlashX service ID is invalid.")
 
     base_url = supplier.api_base_url.rstrip("/")
-    payload = json.dumps({
+    order_payload = {
         "type": offer_type,
         "item_id": item_id,
-        "for_email": customer_email,
-    }).encode("utf-8")
+    }
+    if offer_type != "rental" and customer_email:
+        order_payload["for_email"] = customer_email
+    payload = json.dumps(order_payload).encode("utf-8")
     request = Request(
         f"{base_url}/orders",
         data=payload,
@@ -170,4 +312,24 @@ def place_flashx_order(supplier, offer_type, item_id, customer_email):
         or payload.get("detail")
         or ""
     )
-    return FlashXOrderResult(provider_reference, status, message)
+    rental_username = ""
+    rental_password = ""
+    rental_expires_at = None
+    if offer_type == "rental":
+        rental_username, rental_password, rental_expires_at = _rental_login_details(
+            order,
+            payload,
+            message,
+        )
+        if status == "success" and not (rental_username and rental_password):
+            raise SupplierConnectionError(
+                "FlashX confirmed the rental but did not return usable login details."
+            )
+    return FlashXOrderResult(
+        provider_reference,
+        status,
+        message,
+        rental_username,
+        rental_password,
+        rental_expires_at,
+    )

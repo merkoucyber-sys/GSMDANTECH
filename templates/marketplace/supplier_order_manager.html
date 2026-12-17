@@ -38,7 +38,14 @@
             {% for message in messages %}<div class="admin-alert {{ message.tags }}">{{ message }}</div>{% endfor %}
         {% endif %}
 
-        <p class="demo-note">Orders are submitted 2–5 minutes after checkout. If you activate a customer directly with the distributor, confirm it here even if the order is still queued or submitting. Refresh this page to see updates.</p>
+        {% if supplier_balance_alert_count %}
+            <div class="admin-alert warning" role="status">
+                {{ supplier_balance_alert_count }} supplier order{{ supplier_balance_alert_count|pluralize }} {{ supplier_balance_alert_count|pluralize:"is,are" }} waiting because the supplier account balance is insufficient.
+                Top up the supplier account, then retry each affected order here.
+            </div>
+        {% endif %}
+
+        <p class="demo-note">API orders are submitted after the 2–5 minute checkout delay. Confirmed successes complete automatically and confirmed failures are refunded automatically. Manual orders and unclear supplier responses remain here for review.</p>
 
         <section class="panel transactions-panel">
             <div class="panel-heading">
@@ -52,16 +59,28 @@
                             <tr>
                                 <td>{{ order.transaction.reference }}<br><small>{{ order.created_at|date:"d-m-Y H:i" }}</small></td>
                                 <td>{{ order.transaction.get_transaction_type_display }}</td>
-                                <td>{{ order.transaction.customer_email }}</td>
+                                <td>{{ order.transaction.customer_email|default:"—" }}</td>
                                 <td>{{ order.offer.name }}<br><small>{{ order.supplier.name }}</small></td>
                                 <td>{{ order.transaction.amount }} USDT</td>
                                 <td>
                                     <span class="order-status-pill process-pending">{{ order.get_status_display }}</span>
                                     {% if order.status == "queued" %}<br><small>Submit after {{ order.scheduled_at|date:"H:i:s" }}</small>{% endif %}
-                                    {% if order.status_message %}<br><small>{{ order.status_message }}</small>{% endif %}
+                                    {% if order.supplier_balance_insufficient %}
+                                        <br><strong>Supplier balance insufficient</strong>
+                                        <br><small>{{ order.status_message }}</small>
+                                    {% elif order.status_message %}
+                                        <br><small>{{ order.status_message }}</small>
+                                    {% endif %}
                                 </td>
                                 <td>{{ order.provider_reference|default:"—" }}</td>
                                 <td class="table-actions">
+                                    {% if order.supplier_balance_insufficient %}
+                                        <form method="post" action="{% url 'review_supplier_order' order.id %}" data-confirm="Retry this supplier order only after topping up the supplier account? The customer will not be charged again.">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="retry">
+                                            <button class="action-button" type="submit">Retry after top-up</button>
+                                        </form>
+                                    {% endif %}
                                     {% if order.offer.offer_type == "activation" %}
                                         <form method="post" action="{% url 'review_supplier_order' order.id %}" data-confirm="Confirm the distributor activated this customer before marking the activation successful.">
                                             {% csrf_token %}
@@ -114,7 +133,7 @@
                         {% for order in recent_orders %}
                             <tr>
                                 <td>{{ order.transaction.reference }}<br><small>{{ order.updated_at|date:"d-m-Y H:i" }}</small></td>
-                                <td>{{ order.transaction.customer_email }}</td>
+                                <td>{{ order.transaction.customer_email|default:"—" }}</td>
                                 <td>{{ order.offer.name }}</td>
                                 <td>{{ order.transaction.amount }} USDT</td>
                                 <td><span class="order-status-pill process-{{ order.status }}">{{ order.get_status_display }}</span></td>
