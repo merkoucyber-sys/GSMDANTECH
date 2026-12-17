@@ -168,6 +168,65 @@ class SupplierOfferForm(forms.ModelForm):
         }
 
 
+class SupplierOfferCreateForm(forms.ModelForm):
+    class Meta:
+        model = SupplierOffer
+        fields = (
+            "supplier",
+            "name",
+            "offer_type",
+            "duration",
+            "description",
+            "service_id",
+            "price",
+            "is_active",
+        )
+        labels = {
+            "name": "Offer name",
+            "offer_type": "Service type",
+            "service_id": "Distributor service ID",
+            "price": "Customer price (USDT)",
+            "is_active": "Visible to customers",
+        }
+        help_texts = {
+            "service_id": (
+                "Enter the exact distributor service ID. Leave blank for a Manual "
+                "fulfillment supplier."
+            ),
+        }
+        widgets = {
+            "name": forms.TextInput(attrs={"placeholder": "e.g. Phone model activation"}),
+            "duration": forms.TextInput(attrs={"placeholder": "e.g. 1 year"}),
+            "description": forms.Textarea(attrs={"rows": 2}),
+            "service_id": forms.TextInput(attrs={"placeholder": "Distributor service ID"}),
+            "price": forms.NumberInput(attrs={"step": "0.01", "min": "0.01"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["supplier"].queryset = Supplier.objects.filter(
+            is_active=True,
+        ).order_by("name")
+        self.fields["offer_type"].choices = (
+            (SupplierOffer.OfferType.ACTIVATION, "Activation"),
+            (SupplierOffer.OfferType.CREDITS, "Credits"),
+        )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        supplier = cleaned_data.get("supplier")
+        if (
+            supplier
+            and supplier.integration_type == Supplier.IntegrationType.REST
+            and not cleaned_data.get("service_id")
+        ):
+            self.add_error(
+                "service_id",
+                "Enter the distributor service ID for API fulfillment.",
+            )
+        return cleaned_data
+
+
 class CreditPurchaseForm(forms.Form):
     customer_email = forms.EmailField(
         max_length=254,

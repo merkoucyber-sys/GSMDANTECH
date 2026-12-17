@@ -112,9 +112,34 @@
 
         <section class="panel tool-manager-list">
             <div class="panel-heading">
-                <div><span class="panel-kicker">FlashXPro</span><h2>Supplier service listings</h2></div>
+                <div><span class="panel-kicker">Supplier catalog</span><h2>Add an activation or credits offer</h2></div>
             </div>
-            <p class="demo-note">FlashX offers are submitted through the configured REST API. Verify customer prices and service IDs before enabling visibility.</p>
+            <p class="demo-note">Choose an active supplier and set the customer price. For API suppliers, enter the exact catalog service ID. For requests you will fulfill manually, choose a Manual fulfillment supplier and leave the service ID blank; requests go directly to staff review. Visible offers appear in the customer catalog.</p>
+            <form method="post" class="tool-product-form">
+                {% csrf_token %}
+                <input type="hidden" name="form_type" value="supplier_offer">
+                {% if offer_form.non_field_errors %}<div class="form-alert">{{ offer_form.non_field_errors }}</div>{% endif %}
+                <div class="tool-product-fields">
+                    {% for field in offer_form %}
+                        <div class="tool-product-field{% if field.name == 'is_active' %} tool-product-active{% endif %}">
+                            {{ field.label_tag }}
+                            {{ field }}
+                            {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+                            {{ field.errors }}
+                        </div>
+                    {% endfor %}
+                </div>
+                <div class="tool-product-form-actions">
+                    <button class="button button-small" type="submit">Add supplier offer</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="panel tool-manager-list">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Supplier catalog</span><h2>Supplier service listings</h2></div>
+            </div>
+            <p class="demo-note">Verify service IDs and customer prices before enabling an offer.</p>
             <div class="table-scroll">
                 <table class="admin-table">
                     <thead>

@@ -349,6 +349,132 @@ class ToolMarketplaceTests(TestCase):
         ).first()
         self.assertTrue(activation_offer.requires_registered_email)
 
+    def test_staff_can_add_and_publish_supplier_activation_offers(self):
+        supplier = Supplier.objects.get(name="FlashXPro")
+        self.client.force_login(self.platform_owner)
+        tool_manager_url = reverse("tool_product_manager")
+        offer_data = {
+            "form_type": "supplier_offer",
+            "supplier": supplier.pk,
+            "name": "New Phone Activation",
+            "offer_type": SupplierOffer.OfferType.ACTIVATION,
+            "duration": "1 year",
+            "description": "Activation for a new phone model",
+            "service_id": "100099",
+            "price": "9.50",
+            "is_active": "on",
+        }
+
+        invalid_response = self.client.post(
+            tool_manager_url,
+            {**offer_data, "offer_type": SupplierOffer.OfferType.RENTAL},
+        )
+        self.assertContains(invalid_response, "Select a valid choice")
+        self.assertFalse(
+            SupplierOffer.objects.filter(name="New Phone Activation").exists(),
+        )
+
+        response = self.client.post(tool_manager_url, offer_data, follow=True)
+
+        self.assertContains(response, "New Phone Activation was added to the supplier listings.")
+        offer = SupplierOffer.objects.get(name="New Phone Activation")
+        self.assertEqual(offer.offer_type, SupplierOffer.OfferType.ACTIVATION)
+        self.assertEqual(offer.duration, "1 year")
+        self.assertEqual(offer.service_id, "100099")
+        self.assertEqual(offer.price, Decimal("9.50"))
+        self.assertTrue(offer.requires_registered_email)
+        self.assertTrue(offer.is_active)
+        self.assertContains(self.client.get(reverse("home")), "New Phone Activation")
+
+    @patch("marketplace.order_services.place_flashx_order")
+    def test_manual_activation_can_be_rejected_with_reason_and_refunded(self, place_order):
+        manual_supplier = Supplier.objects.create(
+            name="Manual activation fulfillment",
+            integration_type=Supplier.IntegrationType.MANUAL,
+        )
+        self.client.force_login(self.platform_owner)
+        create_response = self.client.post(
+            reverse("tool_product_manager"),
+            {
+                "form_type": "supplier_offer",
+                "supplier": manual_supplier.pk,
+                "name": "Manual Phone Activation",
+                "offer_type": SupplierOffer.OfferType.ACTIVATION,
+                "duration": "1 year",
+                "description": "Manual phone activation request",
+                "service_id": "",
+                "price": "4.00",
+                "is_active": "on",
+            },
+            follow=True,
+        )
+        self.assertContains(
+            create_response,
+            "Manual Phone Activation was added to the supplier listings.",
+        )
+        offer = SupplierOffer.objects.get(name="Manual Phone Activation")
+        self.assertEqual(offer.service_id, "")
+
+        self.wallet.balance = Decimal("10.00")
+        self.wallet.save(update_fields=["balance"])
+        self.client.force_login(self.user)
+        order_response = self.client.post(
+            reverse("buy_supplier_offer", args=[offer.pk]),
+            {
+                "customer_email": "manual-customer@example.com",
+                "next": reverse("tool_catalog"),
+            },
+            follow=True,
+        )
+        self.assertContains(order_response, "sent for manual review")
+        activation = self.wallet.transactions.get(
+            transaction_type=Transaction.Type.ACTIVATION,
+        )
+        supplier_order = SupplierOrder.objects.get(transaction=activation)
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.PROCESSING)
+        self.assertIn("manual fulfillment by staff", supplier_order.status_message)
+        customer_history = self.client.get(reverse("rental_history"))
+        self.assertContains(customer_history, "awaiting manual review")
+        process_due_supplier_orders()
+        place_order.assert_not_called()
+
+        self.client.force_login(self.platform_owner)
+        manager_page = self.client.get(reverse("supplier_order_manager"))
+        self.assertContains(manager_page, "Reject and refund")
+        self.assertContains(manager_page, "Required rejection reason")
+
+        missing_reason = self.client.post(
+            reverse("review_supplier_order", args=[supplier_order.pk]),
+            {"action": "fail"},
+            follow=True,
+        )
+        self.assertContains(missing_reason, "Enter a reason before rejecting this activation.")
+        supplier_order.refresh_from_db()
+        activation.refresh_from_db()
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.PROCESSING)
+        self.assertEqual(activation.status, Transaction.Status.PENDING)
+
+        reason = "The distributor could not verify this device."
+        rejected = self.client.post(
+            reverse("review_supplier_order", args=[supplier_order.pk]),
+            {"action": "fail", "review_note": reason},
+            follow=True,
+        )
+        self.assertContains(rejected, "Activation rejected and refunded.")
+        supplier_order.refresh_from_db()
+        activation.refresh_from_db()
+        self.wallet.refresh_from_db()
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.FAILED)
+        self.assertEqual(supplier_order.review_note, reason)
+        self.assertEqual(activation.status, Transaction.Status.FAILED)
+        self.assertEqual(self.wallet.balance, Decimal("10.00"))
+
+        self.client.force_login(self.user)
+        history = self.client.get(reverse("rental_history"))
+        self.assertContains(history, "Rejected")
+        self.assertContains(history, reason)
+        self.assertContains(history, "returned to your wallet")
+
     def test_supplier_rental_offer_cannot_be_purchased(self):
         offer = SupplierOffer.objects.get(
             offer_type=SupplierOffer.OfferType.RENTAL,
@@ -808,7 +934,7 @@ class ToolMarketplaceTests(TestCase):
             {"action": "fail", "review_note": "Supplier confirmed rejection."},
             follow=True,
         )
-        self.assertContains(review_response, "Supplier order marked failed and refunded.")
+        self.assertContains(review_response, "Activation rejected and refunded.")
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("30.00"))
         order.refresh_from_db()

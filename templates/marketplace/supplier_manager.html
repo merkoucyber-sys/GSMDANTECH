@@ -57,7 +57,7 @@
                     <button class="button button-small" type="submit">{% if editing_supplier %}Save supplier{% else %}Add supplier{% endif %}</button>
                     {% if editing_supplier %}<a class="action-button" href="{% url 'supplier_manager' %}">Cancel</a>{% endif %}
                 </div>
-                <p class="demo-note">For FlashX, use https://api.flashxpro.com/api/v1 as the API URL. Save the API key, then use Test connection to check balance and catalog. Customer checkout submits orders to /orders.</p>
+                <p class="demo-note">REST suppliers need an HTTPS API URL and credentials; use Test connection to check the endpoints. Choose Manual fulfillment when staff will verify and complete orders without an API.</p>
             </form>
         </section>
 

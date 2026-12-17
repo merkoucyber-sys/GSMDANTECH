@@ -70,11 +70,11 @@
                                             <button class="action-button" type="submit">Mark activation successful</button>
                                         </form>
                                         {% if order.status == "processing" %}
-                                            <form method="post" action="{% url 'review_supplier_order' order.id %}">
+                                            <form method="post" action="{% url 'review_supplier_order' order.id %}" data-confirm="Reject this activation and return the customer's payment?">
                                                 {% csrf_token %}
                                                 <input type="hidden" name="action" value="fail">
-                                                <input type="text" name="review_note" maxlength="255" placeholder="Reason" aria-label="Failure reason">
-                                                <button class="action-button" type="submit">Fail and refund</button>
+                                                <input type="text" name="review_note" maxlength="255" placeholder="Required rejection reason" aria-label="Rejection reason" required>
+                                                <button class="action-button" type="submit">Reject and refund</button>
                                             </form>
                                         {% endif %}
                                     {% elif order.status == "processing" %}

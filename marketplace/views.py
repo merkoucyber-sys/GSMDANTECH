@@ -18,6 +18,7 @@ from .forms import (
     CreditPurchaseForm,
     ResellerPriceForm,
     SupplierForm,
+    SupplierOfferCreateForm,
     SupplierOfferForm,
     ToolAccessAccountForm,
     ToolProductForm,
@@ -125,7 +126,7 @@ def rental_history(request):
             Transaction.Type.CREDITS,
             Transaction.Type.ACTIVATION,
         ),
-    ).select_related("supplier_order")
+    ).select_related("supplier_order__supplier")
     for order in supplier_orders:
         status_labels = {
             Transaction.Status.PENDING: ("pending", "In progress"),
@@ -142,13 +143,33 @@ def rental_history(request):
                 else f"The account for {customer_email} was activated successfully."
             )
         elif supplier_order and order.status == Transaction.Status.FAILED:
-            details = (
-                f"The order for {customer_email} failed. The amount was returned to your wallet."
+            reason = (
+                supplier_order.review_note
+                or supplier_order.status_message
+                or "The supplier could not fulfill the request."
             )
+            details = (
+                f"Your request for {customer_email} was rejected. Reason: {reason} "
+                "The amount was returned to your wallet."
+            )
+            status_label = "Rejected"
         elif supplier_order and supplier_order.status == SupplierOrder.Status.QUEUED:
             details = (
                 f"Your order for {customer_email} is queued. Please allow 2–5 minutes "
                 "for processing, then refresh this page for updates."
+            )
+        elif (
+            supplier_order
+            and supplier_order.supplier.integration_type == Supplier.IntegrationType.MANUAL
+        ):
+            request_type = (
+                "activation request"
+                if order.transaction_type == Transaction.Type.ACTIVATION
+                else "order"
+            )
+            details = (
+                f"Your {request_type} for {customer_email} is awaiting manual review. "
+                "Staff will update its status after checking with the distributor."
             )
         elif supplier_order and supplier_order.status == SupplierOrder.Status.SUBMITTING:
             details = f"Your order for {customer_email} is being submitted to the supplier."
@@ -231,17 +252,24 @@ def tool_catalog(request):
 
 @user_passes_test(lambda user: user.is_active and user.is_staff, login_url="login")
 def tool_product_manager(request):
-    if request.method == "POST":
+    form = ToolProductForm()
+    offer_form = SupplierOfferCreateForm()
+    if request.method == "POST" and request.POST.get("form_type") == "supplier_offer":
+        offer_form = SupplierOfferCreateForm(request.POST)
+        if offer_form.is_valid():
+            offer = offer_form.save()
+            messages.success(request, f"{offer.name} was added to the supplier listings.")
+            return redirect("tool_product_manager")
+    elif request.method == "POST":
         form = ToolProductForm(request.POST, request.FILES)
         if form.is_valid():
             product = form.save()
             messages.success(request, f"{product.name} was added to the tool catalog.")
             return redirect("tool_product_manager")
-    else:
-        form = ToolProductForm()
 
     return render(request, "marketplace/tool_manager.html", {
         "form": form,
+        "offer_form": offer_form,
         "form_title": "Add a tool",
         "submit_label": "Add tool",
         "tools": ToolProduct.objects.select_related("supplier").order_by("name"),
@@ -263,6 +291,7 @@ def edit_tool_product(request, tool_id):
 
     return render(request, "marketplace/tool_manager.html", {
         "form": form,
+        "offer_form": SupplierOfferCreateForm(),
         "form_title": f"Edit {product.name}",
         "submit_label": "Save changes",
         "editing_tool": product,
@@ -436,13 +465,19 @@ def review_supplier_order(request, order_id):
         else:
             messages.warning(request, "Only processing orders can be reviewed.")
     elif action == "fail":
+        if order.offer.offer_type == SupplierOffer.OfferType.ACTIVATION and not note:
+            messages.error(request, "Enter a reason before rejecting this activation.")
+            return redirect("supplier_order_manager")
         changed = fail_supplier_order(
             order_id,
             request.user,
             note or "Marked failed after supplier review.",
         )
         if changed:
-            messages.success(request, "Supplier order marked failed and refunded.")
+            if order.offer.offer_type == SupplierOffer.OfferType.ACTIVATION:
+                messages.success(request, "Activation rejected and refunded.")
+            else:
+                messages.success(request, "Supplier order marked failed and refunded.")
         else:
             messages.warning(request, "Only processing orders can be reviewed.")
     else:
@@ -869,14 +904,41 @@ def buy_supplier_offer(request, offer_id):
         reference=reference,
         customer_email=customer_email,
     )
+    manual_fulfillment = (
+        offer.supplier.integration_type == Supplier.IntegrationType.MANUAL
+    )
+    is_activation = offer.offer_type == SupplierOffer.OfferType.ACTIVATION
     SupplierOrder.objects.create(
         transaction=supplier_transaction,
         supplier=offer.supplier,
         offer=offer,
-        scheduled_at=timezone.now() + timedelta(seconds=random.randint(120, 295)),
+        status=(
+            SupplierOrder.Status.PROCESSING
+            if manual_fulfillment
+            else SupplierOrder.Status.QUEUED
+        ),
+        scheduled_at=(
+            timezone.now()
+            if manual_fulfillment
+            else timezone.now() + timedelta(seconds=random.randint(120, 295))
+        ),
+        status_message=(
+            "Awaiting manual fulfillment by staff."
+            if manual_fulfillment
+            else ""
+        ),
     )
-    is_activation = offer.offer_type == SupplierOffer.OfferType.ACTIVATION
-    if is_activation:
+    if manual_fulfillment and is_activation:
+        message = (
+            f"Your activation request for {customer_email} was sent for manual review. "
+            "Staff will update your order after checking with the distributor."
+        )
+    elif manual_fulfillment:
+        message = (
+            f"Your credit order for {customer_email} was sent for manual review. "
+            "Staff will update your order after checking with the distributor."
+        )
+    elif is_activation:
         message = (
             f"Your activation for {customer_email} has been queued. "
             "Please allow 2–5 minutes for processing. Refresh order history for updates."

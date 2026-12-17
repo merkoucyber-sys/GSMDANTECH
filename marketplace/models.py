@@ -140,7 +140,7 @@ class SupplierOffer(models.Model):
     offer_type = models.CharField(max_length=12, choices=OfferType.choices)
     duration = models.CharField(max_length=40)
     description = models.CharField(max_length=255)
-    service_id = models.CharField(max_length=128)
+    service_id = models.CharField(max_length=128, blank=True)
     requires_registered_email = models.BooleanField(default=False)
     price = models.DecimalField(
         max_digits=8,
