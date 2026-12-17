@@ -29,15 +29,21 @@ class ToolProductForm(forms.ModelForm):
             "is_active",
         )
         labels = {
-            "rental_price_per_day": "Rental price for this saved duration (USDT)",
-            "rental_duration_value": "Rental duration",
-            "rental_duration_unit": "Duration unit",
+            "rental_price_per_day": "Fixed price for this rental term (USDT)",
+            "rental_duration_value": "Rental duration amount",
+            "rental_duration_unit": "Rental duration unit",
             "is_frequently_bought": "Mark as frequently bought",
             "is_rentable": "Offer rentals",
             "supports_credits": "Offer credits",
         }
         help_texts = {
-            "rental_duration_unit": "Choose hours, days, or months.",
+            "rental_duration_value": (
+                "Enter the number for this tool's fixed rental term."
+            ),
+            "rental_duration_unit": (
+                "Choose hours, days, or months. One month is calculated as 30 days. "
+                "The fixed price above covers the entire term."
+            ),
             "is_frequently_bought": (
                 "Show a Frequently Bought badge on this tool in the customer catalog."
             ),
@@ -99,7 +105,8 @@ class ResellerPriceForm(forms.Form):
         min_value=0.01,
         max_digits=8,
         decimal_places=2,
-        label="Rental price for the saved duration (USDT)",
+        label="Fixed price for the configured rental term (USDT)",
+        help_text="This amount covers the tool's full configured hours, days, or months term.",
         widget=forms.NumberInput(attrs={"step": "0.01", "min": "0.01"}),
     )
     credit_price = forms.DecimalField(

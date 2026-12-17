@@ -262,6 +262,121 @@ document.querySelectorAll(".order-detail-dialog").forEach((dialog) => {
         }
     });
 });
+document.querySelectorAll("[data-order-success-popup]").forEach((dialog) => {
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+});
+document.querySelectorAll("[data-low-balance-popup]").forEach((dialog) => {
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+});
+const lowBalanceProvider = document.querySelector("#low-balance-provider");
+const lowBalancePhone = document.querySelector("#low-balance-phone");
+if (lowBalanceProvider && lowBalancePhone) {
+    const updateLowBalancePhone = () => {
+        lowBalancePhone.required = lowBalanceProvider.value === "mpesa_stk";
+    };
+    lowBalanceProvider.addEventListener("change", updateLowBalancePhone);
+    updateLowBalancePhone();
+}
+
+if (document.body.classList.contains("home-page")) {
+    const filterForm = document.querySelector("#home-catalog-filter");
+    const typeFilter = document.querySelector("#home-tool-type");
+    const searchInput = document.querySelector("#home-tool-search");
+    const emptyResult = document.querySelector("#home-search-empty");
+    const sections = Array.from(document.querySelectorAll(".home-product-section"));
+    const supplierSection = document.querySelector(".home-supplier-section");
+
+    const openSelectedOrderDialog = () => {
+        const selectedOrderTrigger = document.getElementById(
+            window.location.hash.slice(1),
+        );
+        if (!selectedOrderTrigger || !selectedOrderTrigger.dataset.orderDialogOpen) return;
+        const dialog = document.getElementById(
+            selectedOrderTrigger.dataset.orderDialogOpen,
+        );
+        if (dialog && typeof dialog.showModal === "function") dialog.showModal();
+        else if (dialog) dialog.setAttribute("open", "");
+    };
+
+    const applyHomeFilter = (scrollToCategory) => {
+        const selectedType = typeFilter.value;
+        const query = searchInput.value.trim().toLowerCase();
+        let visibleCount = 0;
+
+        sections.forEach((section) => {
+            const isSelectedSection = selectedType === "all"
+                || (selectedType === "rentals" && section.id === "rentals")
+                || (["activations", "credits"].includes(selectedType)
+                    && section.id === "activations");
+            const tiles = Array.from(section.querySelectorAll(".home-product-tile"));
+            let sectionVisibleCount = 0;
+
+            tiles.forEach((tile) => {
+                const categories = (tile.dataset.homeCategories || "")
+                    .trim()
+                    .split(/\s+/);
+                const matchesType = selectedType === "all"
+                    || categories.includes(selectedType);
+                const searchTarget = (tile.dataset.homeSearch || "")
+                    .trim()
+                    .toLowerCase();
+                const matchesSearch = !query
+                    || searchTarget.includes(query);
+                tile.hidden = !isSelectedSection || !matchesType || !matchesSearch;
+                if (!tile.hidden) {
+                    sectionVisibleCount += 1;
+                    visibleCount += 1;
+                }
+            });
+
+            section.hidden = !isSelectedSection
+                || (tiles.length > 0 && sectionVisibleCount === 0)
+                || (tiles.length === 0 && (selectedType !== "all" || Boolean(query)));
+        });
+
+        if (supplierSection) {
+            supplierSection.hidden = selectedType !== "all" || Boolean(query);
+        }
+        if (emptyResult) emptyResult.hidden = visibleCount > 0;
+
+        if (scrollToCategory) {
+            const sectionId = selectedType === "all"
+                ? "featured"
+                : selectedType === "rentals" ? "rentals" : "activations";
+            const section = document.getElementById(sectionId);
+            if (section && !section.hidden) {
+                section.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+        }
+    };
+
+    const syncHomeCategoryFromHash = () => {
+        const hash = window.location.hash.slice(1);
+        if (hash === "rentals" || hash.indexOf("rentals-") === 0) {
+            typeFilter.value = "rentals";
+        } else if (hash === "activations" || hash.indexOf("activations-") === 0) {
+            typeFilter.value = "activations";
+        } else if (!hash || hash === "featured" || hash === "recent") {
+            typeFilter.value = "all";
+        }
+        applyHomeFilter(false);
+    };
+
+    if (filterForm && typeFilter && searchInput) {
+        filterForm.addEventListener("submit", (event) => {
+            event.preventDefault();
+            applyHomeFilter(true);
+        });
+        searchInput.addEventListener("input", () => applyHomeFilter(false));
+        typeFilter.addEventListener("change", () => applyHomeFilter(true));
+        window.addEventListener("hashchange", syncHomeCategoryFromHash);
+        syncHomeCategoryFromHash();
+    }
+
+    openSelectedOrderDialog();
+}
 
 const orderSearch = document.querySelector("#order-history-search");
 if (orderSearch) {

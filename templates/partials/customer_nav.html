@@ -4,15 +4,15 @@
     </a>
     <nav class="customer-main-nav" aria-label="Main navigation">
         <a href="{% url 'home' %}">Home</a>
-        <a href="{% url 'tool_catalog' %}?service=server-credits">Activations/Credit Refilling</a>
-        <a href="{% url 'tool_catalog' %}?service=rentals">Tools to Rent &amp; Remote</a>
+        <a href="{% url 'home' %}#activations">Activations/Credit Refilling</a>
+        <a href="{% url 'home' %}#rentals">Tools to Rent &amp; Remote</a>
         <span class="customer-nav-disabled" aria-disabled="true">IMEI/FRP Services</span>
         <details class="customer-service-menu">
             <summary>Service List <span aria-hidden="true">⌄</span></summary>
             <div class="customer-service-list">
-                <a href="{% url 'tool_catalog' %}?service=server-credits">Activations/Credits</a>
-                <a href="{% url 'tool_catalog' %}?service=rentals">Tool rent</a>
-                <a href="{% url 'tool_catalog' %}">Service by group</a>
+                <a href="{% url 'home' %}#activations">Activations/Credits</a>
+                <a href="{% url 'home' %}#rentals">Tool rent</a>
+                <a href="{% url 'home' %}#recent">Service by group</a>
                 <span aria-disabled="true">IMEI service — coming soon</span>
             </div>
         </details>

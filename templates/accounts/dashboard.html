@@ -11,7 +11,7 @@
         </a>
         <nav class="side-nav" aria-label="Dashboard navigation">
             <a class="active" href="{% url 'dashboard' %}"><span>⌂</span> Overview</a>
-            <a href="{% url 'tool_catalog' %}"><span>▣</span> Repair tools</a>
+            <a href="{% url 'home' %}#rentals"><span>▣</span> Repair tools</a>
             <a href="{% url 'wallet' %}"><span>◇</span> Wallet</a>
             <a href="{% url 'rental_history' %}"><span>▦</span> Rentals</a>
             <a href="{% url 'account' %}"><span>◎</span> Account</a>
@@ -51,11 +51,11 @@
         <section class="tool-section">
             <div class="section-title-row">
                 <div><span class="panel-kicker">Your catalog</span><h2>Mobile repair tools</h2></div>
-                <a href="{% url 'tool_catalog' %}">View all tools →</a>
+                <a href="{% url 'home' %}#rentals">View all tools →</a>
             </div>
             <div class="tool-card-grid">
                 {% for tool in tools %}
-                    {% include "marketplace/_tool_card.html" with next_url="/dashboard/" %}
+                    {% include "marketplace/_tool_card.html" with next_url="/" %}
                 {% empty %}
                     <p class="empty-note">No tools are available right now.</p>
                 {% endfor %}

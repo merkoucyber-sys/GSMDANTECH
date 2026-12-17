@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#f4f7ff">
+    <meta name="theme-color" content="#f0f7f2">
     <title>{% block title %}GSMDANTECH{% endblock %}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,6 +23,65 @@
             <small>© 2026 @GsmDantech. All rights reserved.</small>
         </footer>
     {% endblock %}
+    {% if low_balance_purchase %}
+        <dialog class="order-detail-dialog wallet-top-up-dialog" data-low-balance-popup aria-labelledby="low-balance-title">
+            <div class="order-detail-panel">
+                <button class="order-detail-close" type="button" data-order-dialog-close aria-label="Close top-up prompt">×</button>
+                <span class="panel-kicker">Wallet balance</span>
+                <h2 id="low-balance-title">Add funds to continue</h2>
+                <p class="order-detail-product">
+                    Insufficient wallet balance for <strong>{{ low_balance_purchase.name }}</strong>.
+                    No funds were charged.
+                </p>
+                <dl class="wallet-top-up-summary">
+                    <div>
+                        <dt>Selected service</dt>
+                        <dd>{{ low_balance_purchase.price|floatformat:2 }} {{ low_balance_purchase.currency }}</dd>
+                    </div>
+                    <div>
+                        <dt>Available balance</dt>
+                        <dd>{{ low_balance_purchase.balance|floatformat:2 }} {{ low_balance_purchase.currency }}
+                            <small>({{ low_balance_purchase.ledger_balance|floatformat:2 }} USDT ledger)</small>
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Shortfall</dt>
+                        <dd>{{ low_balance_purchase.shortfall|floatformat:2 }} USDT</dd>
+                    </div>
+                    <div>
+                        <dt>Minimum deposit</dt>
+                        <dd>{{ low_balance_purchase.top_up_amount|floatformat:2 }} USDT</dd>
+                    </div>
+                </dl>
+                <form method="post" action="{% url 'add_funds' %}" class="wallet-top-up-form">
+                    {% csrf_token %}
+                    <label for="low-balance-top-up-amount">Amount to add (USDT)</label>
+                    <input
+                        id="low-balance-top-up-amount"
+                        type="number"
+                        name="amount"
+                        min="{{ low_balance_purchase.top_up_amount }}"
+                        max="100000"
+                        step="0.01"
+                        value="{{ low_balance_purchase.top_up_amount }}"
+                        required
+                    >
+                    <label for="low-balance-provider">Payment method</label>
+                    <select id="low-balance-provider" name="provider" required>
+                        {% for value, label in low_balance_payment_methods %}
+                            <option value="{{ value }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <label for="low-balance-phone">M-Pesa number <small>(required for STK Push)</small></label>
+                    <input id="low-balance-phone" type="tel" name="phone_number" autocomplete="tel" placeholder="2547XXXXXXXX">
+                    <div class="wallet-top-up-actions">
+                        <button class="button button-ghost" type="button" data-order-dialog-close>Not now</button>
+                        <button class="button" type="submit">Continue to payment</button>
+                    </div>
+                </form>
+            </div>
+        </dialog>
+    {% endif %}
     <script src="{% static 'js/main.js' %}"></script>
 </body>
 </html>

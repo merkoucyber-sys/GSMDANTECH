@@ -14,15 +14,42 @@ class AuthenticationPagesTests(TestCase):
         self.assertContains(response, "OUR SUPPLIERS")
         self.assertContains(response, "USDT")
 
+    def test_homepage_has_category_selection_and_search(self):
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, 'id="home-tool-type"')
+        self.assertContains(response, '<option value="rentals">Tool rentals</option>')
+        self.assertContains(response, '<option value="activations">Activations</option>')
+        self.assertContains(response, '<option value="credits">Credits</option>')
+        self.assertContains(response, 'id="home-tool-search"')
+        self.assertContains(response, ">Search</button>")
+
     def test_dashboard_requires_login(self):
         response = self.client.get(reverse("dashboard"))
         self.assertRedirects(response, f"{reverse('login')}?next={reverse('dashboard')}")
 
-    def test_homepage_keeps_original_service_navigation(self):
+    def test_service_navigation_stays_on_homepage_sections(self):
         response = self.client.get(reverse("home"))
 
-        self.assertContains(response, 'href="/tools/?service=server-credits"')
-        self.assertContains(response, 'href="/tools/?service=rentals"')
+        self.assertContains(response, 'href="#activations"')
+        self.assertContains(response, 'href="#rentals"')
+        self.assertContains(response, 'id="activations"')
+        self.assertContains(response, 'id="rentals"')
+        self.assertNotContains(response, 'href="/tools/?service=')
+
+    def test_staff_can_open_the_customer_homepage(self):
+        staff = get_user_model().objects.create_user(
+            username="staff-home",
+            email="staff-home@example.com",
+            password="Zebra!Safe432",
+            is_staff=True,
+        )
+        self.client.force_login(staff)
+
+        response = self.client.get(reverse("home"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "home.html")
 
     def test_auth_pages_include_theme_toggle_and_centered_login(self):
         login_response = self.client.get(reverse("login"))

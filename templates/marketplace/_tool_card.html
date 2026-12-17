@@ -30,30 +30,71 @@
     {% if tool.supports_credits %}<div class="owned-credits credit-catalog-info">{{ tool.credits_owned }} credits available</div>{% endif %}
     <div class="tool-card-actions">
         {% if tool.is_rentable and not tool.is_server_service %}
-            <form method="post" action="{% url 'rent_tool' tool.id %}" class="rental-form">
-                {% csrf_token %}
-                <span class="rental-total">Fixed rental: {{ tool.display_rental_price|floatformat:2 }} {{ tool.display_currency }} / {{ tool.rental_duration_display }}</span>
-                <input type="hidden" name="next" value="{{ next_url }}">
-                {% if tool.available_account_count %}
-                    <button type="submit" class="button">Rent for {{ tool.rental_duration_display }}</button>
-                {% else %}
-                    <button type="button" class="button" disabled>Out of stock</button>
-                {% endif %}
-            </form>
+            <span class="rental-total">Fixed rental: {{ tool.display_rental_price|floatformat:2 }} {{ tool.display_currency }} / {{ tool.rental_duration_display }}</span>
+            {% if tool.available_account_count %}
+                <button
+                    class="button"
+                    type="button"
+                    data-order-dialog-open="catalog-rental-{{ tool.id }}"
+                    aria-haspopup="dialog"
+                    aria-controls="catalog-rental-{{ tool.id }}"
+                >Rent for {{ tool.rental_duration_display }}</button>
+            {% else %}
+                <button type="button" class="button" disabled>Out of stock</button>
+            {% endif %}
         {% endif %}
         {% if tool.supports_credits %}
-            <form method="post" action="{% url 'buy_credits' tool.id %}" class="credit-buy-form" data-credit-price="{{ tool.display_credit_price }}" data-currency="{{ tool.display_currency }}">
-                {% csrf_token %}
-                <input type="hidden" name="next" value="{{ next_url }}">
-                <label for="credit-{{ tool.id }}">Buy credits</label>
-                <label for="credit-email-{{ tool.id }}">Registered service email</label>
-                <input id="credit-email-{{ tool.id }}" class="credit-customer-email" type="email" name="customer_email" maxlength="254" autocomplete="email" required>
-                <div class="credit-buy-row">
-                    <input id="credit-{{ tool.id }}" type="number" name="quantity" value="1" min="1" max="1000" required>
-                    <button type="submit" class="button button-ghost">Buy</button>
-                </div>
-                <span class="credit-buy-total">Total: {{ tool.display_credit_price|floatformat:2 }} {{ tool.display_currency }}</span>
-            </form>
+            <button
+                class="button button-ghost"
+                type="button"
+                data-order-dialog-open="catalog-credit-{{ tool.id }}"
+                aria-haspopup="dialog"
+                aria-controls="catalog-credit-{{ tool.id }}"
+            >Buy credits</button>
         {% endif %}
     </div>
 </article>
+{% if tool.is_rentable and not tool.is_server_service and tool.available_account_count %}
+    <dialog id="catalog-rental-{{ tool.id }}" class="order-detail-dialog catalog-order-dialog" aria-labelledby="catalog-rental-title-{{ tool.id }}">
+        <div class="order-detail-panel">
+            <button class="order-detail-close" type="button" data-order-dialog-close aria-label="Close rental order">×</button>
+            <h2 id="catalog-rental-title-{{ tool.id }}">Rent {{ tool.name }}</h2>
+            <p class="order-detail-product">{{ tool.description }}</p>
+            <div class="order-detail-amount">
+                <span>Fixed term · {{ tool.rental_duration_display }}</span>
+                <strong>{{ tool.display_rental_price|floatformat:2 }} {{ tool.display_currency }}</strong>
+            </div>
+            <form method="post" action="{% url 'rent_tool' tool.id %}" class="catalog-rental-order-form">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next_url }}">
+                <p>Your rental lasts {{ tool.rental_duration_display }}. The displayed price covers this complete term and will be charged from your wallet.</p>
+                <button type="submit" class="button">Confirm rental</button>
+            </form>
+        </div>
+    </dialog>
+{% endif %}
+{% if tool.supports_credits %}
+    <dialog id="catalog-credit-{{ tool.id }}" class="order-detail-dialog catalog-order-dialog" aria-labelledby="catalog-credit-title-{{ tool.id }}">
+        <div class="order-detail-panel">
+            <button class="order-detail-close" type="button" data-order-dialog-close aria-label="Close credit order">×</button>
+            <h2 id="catalog-credit-title-{{ tool.id }}">Buy {{ tool.name }} credits</h2>
+            <p class="order-detail-product">{{ tool.description }}</p>
+            <div class="order-detail-amount">
+                <span>Price per credit</span>
+                <strong>{{ tool.display_credit_price|floatformat:2 }} {{ tool.display_currency }}</strong>
+            </div>
+            <form method="post" action="{% url 'buy_credits' tool.id %}" class="credit-buy-form catalog-credit-form" data-credit-price="{{ tool.display_credit_price }}" data-currency="{{ tool.display_currency }}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next_url }}">
+                <label for="catalog-credit-email-{{ tool.id }}">Registered service email</label>
+                <input id="catalog-credit-email-{{ tool.id }}" class="credit-customer-email" type="email" name="customer_email" maxlength="254" autocomplete="email" required>
+                <label for="catalog-credit-quantity-{{ tool.id }}">Quantity</label>
+                <div class="credit-buy-row">
+                    <input id="catalog-credit-quantity-{{ tool.id }}" type="number" name="quantity" value="1" min="1" max="1000" required>
+                    <button type="submit" class="button">Continue</button>
+                </div>
+                <span class="credit-buy-total">Total: {{ tool.display_credit_price|floatformat:2 }} {{ tool.display_currency }}</span>
+            </form>
+        </div>
+    </dialog>
+{% endif %}

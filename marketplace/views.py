@@ -1,5 +1,7 @@
+import random
 import secrets
 from decimal import Decimal
+from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
@@ -25,6 +27,7 @@ from .models import (
     Rental,
     ResellerPrice,
     Supplier,
+    SupplierOrder,
     SupplierOffer,
     ToolAccessAccount,
     ToolProduct,
@@ -37,9 +40,9 @@ from .services import (
 )
 from .supplier_api import (
     SupplierConnectionError,
-    place_flashx_order,
     test_flashx_connection,
 )
+from .order_services import complete_supplier_order, fail_supplier_order
 from wallet.models import Transaction, Wallet
 from wallet.currencies import convert_usdt, exchange_rate_for
 from wallet.services import record_platform_sale
@@ -53,7 +56,19 @@ def _action_redirect(request):
         require_https=request.is_secure(),
     ):
         return redirect(destination)
-    return redirect("tool_catalog")
+    return redirect("home")
+
+
+def _prompt_for_wallet_top_up(request, item_name, amount):
+    request.session["low_balance_purchase"] = {
+        "name": item_name,
+        "price": str(amount.quantize(Decimal("0.01"))),
+    }
+    messages.error(
+        request,
+        "Insufficient wallet balance. No funds were charged. Add the shortfall to continue.",
+        extra_tags="insufficient-balance",
+    )
 
 
 def _record_rental_result(user, tool, process_status, message, amount=Decimal("0.00")):
@@ -110,7 +125,7 @@ def rental_history(request):
             Transaction.Type.CREDITS,
             Transaction.Type.ACTIVATION,
         ),
-    )
+    ).select_related("supplier_order")
     for order in supplier_orders:
         status_labels = {
             Transaction.Status.PENDING: ("pending", "In progress"),
@@ -118,6 +133,32 @@ def rental_history(request):
             Transaction.Status.FAILED: ("failed", "Failed"),
         }
         status, status_label = status_labels[order.status]
+        customer_email = order.customer_email or request.user.email
+        supplier_order = getattr(order, "supplier_order", None)
+        if order.status == Transaction.Status.COMPLETED:
+            details = (
+                f"Credits were added to {customer_email}. Please check your account."
+                if order.transaction_type == Transaction.Type.CREDITS
+                else f"The account for {customer_email} was activated successfully."
+            )
+        elif supplier_order and order.status == Transaction.Status.FAILED:
+            details = (
+                f"The order for {customer_email} failed. The amount was returned to your wallet."
+            )
+        elif supplier_order and supplier_order.status == SupplierOrder.Status.QUEUED:
+            details = (
+                f"Your order for {customer_email} is queued. Please allow 2–5 minutes "
+                "for processing, then refresh this page for updates."
+            )
+        elif supplier_order and supplier_order.status == SupplierOrder.Status.SUBMITTING:
+            details = f"Your order for {customer_email} is being submitted to the supplier."
+        elif supplier_order:
+            details = (
+                f"Your order for {customer_email} is still processing. "
+                "Refresh this page for updates."
+            )
+        else:
+            details = order.description
         activities.append({
             "title": order.description,
             "kind": (
@@ -125,13 +166,13 @@ def rental_history(request):
                 if order.transaction_type == Transaction.Type.ACTIVATION
                 else "Tool credits"
             ),
-            "account": order.customer_email or request.user.email,
+            "account": customer_email,
             "created_at": order.created_at,
             "status": status,
             "status_label": status_label,
             "order_id": order.reference,
             "quantity": None,
-            "details": order.reference,
+            "details": details,
             "amount": order.amount,
             "rental": None,
         })
@@ -335,6 +376,78 @@ def _supplier_form_view(request, supplier=None):
         "editing_supplier": supplier,
         "suppliers": Supplier.objects.prefetch_related("products"),
     })
+
+
+@user_passes_test(lambda user: user.is_active and user.is_staff, login_url="login")
+def supplier_order_manager(request):
+    orders = SupplierOrder.objects.select_related(
+        "transaction__wallet__user",
+        "supplier",
+        "offer",
+        "reviewed_by",
+    )
+    return render(request, "marketplace/supplier_order_manager.html", {
+        "open_orders": orders.filter(
+            status__in=(
+                SupplierOrder.Status.QUEUED,
+                SupplierOrder.Status.SUBMITTING,
+                SupplierOrder.Status.PROCESSING,
+            ),
+        ),
+        "recent_orders": orders.filter(
+            status__in=(
+                SupplierOrder.Status.COMPLETED,
+                SupplierOrder.Status.FAILED,
+            ),
+        )[:50],
+    })
+
+
+@user_passes_test(lambda user: user.is_active and user.is_staff, login_url="login")
+@require_POST
+def review_supplier_order(request, order_id):
+    order = get_object_or_404(
+        SupplierOrder.objects.select_related("offer"),
+        pk=order_id,
+    )
+    action = request.POST.get("action")
+    note = request.POST.get("review_note", "").strip()
+    if action == "complete_activation":
+        if order.offer.offer_type != SupplierOffer.OfferType.ACTIVATION:
+            messages.error(request, "Manual completion is only available for activation orders.")
+            return redirect("supplier_order_manager")
+        changed = complete_supplier_order(
+            order_id,
+            request.user,
+            note,
+            allow_open=True,
+        )
+        if changed:
+            messages.success(
+                request,
+                "Customer activation marked successful after distributor confirmation.",
+            )
+        else:
+            messages.warning(request, "This activation order has already been resolved.")
+    elif action == "complete":
+        changed = complete_supplier_order(order_id, request.user, note)
+        if changed:
+            messages.success(request, "Supplier order marked successful.")
+        else:
+            messages.warning(request, "Only processing orders can be reviewed.")
+    elif action == "fail":
+        changed = fail_supplier_order(
+            order_id,
+            request.user,
+            note or "Marked failed after supplier review.",
+        )
+        if changed:
+            messages.success(request, "Supplier order marked failed and refunded.")
+        else:
+            messages.warning(request, "Only processing orders can be reviewed.")
+    else:
+        messages.error(request, "Choose success or failure for this supplier order.")
+    return redirect("supplier_order_manager")
 
 
 @user_passes_test(lambda user: user.is_active and user.is_staff, login_url="login")
@@ -546,7 +659,7 @@ def rent_tool(request, tool_id):
             description=f"Rejected {tool.name} rental: insufficient balance",
             reference=f"RNT-{secrets.token_hex(8).upper()}",
         )
-        messages.error(request, message)
+        _prompt_for_wallet_top_up(request, tool.name, amount)
         return _action_redirect(request)
 
     access_account = ToolAccessAccount.objects.select_for_update().filter(
@@ -737,64 +850,13 @@ def buy_supplier_offer(request, offer_id):
             reference=reference,
             customer_email=customer_email,
         )
-        messages.error(request, "Rejected: insufficient wallet balance. No funds were charged.")
+        _prompt_for_wallet_top_up(request, offer.name, amount)
         return _action_redirect(request)
 
     reference = f"SUP-{secrets.token_hex(8).upper()}"
-    try:
-        result = place_flashx_order(
-            offer.supplier,
-            offer.offer_type,
-            offer.service_id,
-            customer_email,
-        )
-    except SupplierConnectionError as error:
-        Transaction.objects.create(
-            wallet=wallet,
-            transaction_type=(
-                Transaction.Type.ACTIVATION
-                if offer.offer_type == SupplierOffer.OfferType.ACTIVATION
-                else Transaction.Type.CREDITS
-            ),
-            amount=amount,
-            status=Transaction.Status.FAILED,
-            description=f"Failed {offer.name}: {error}",
-            reference=reference,
-            customer_email=customer_email,
-        )
-        messages.error(request, f"FlashX order failed: {error}")
-        return _action_redirect(request)
-
-    if result.status == "failed":
-        Transaction.objects.create(
-            wallet=wallet,
-            transaction_type=(
-                Transaction.Type.ACTIVATION
-                if offer.offer_type == SupplierOffer.OfferType.ACTIVATION
-                else Transaction.Type.CREDITS
-            ),
-            amount=amount,
-            status=Transaction.Status.FAILED,
-            description=f"Failed {offer.name}: {result.message or 'Supplier rejected the order'}",
-            reference=reference,
-            customer_email=customer_email,
-        )
-        messages.error(request, result.message or "FlashX rejected the activation.")
-        return _action_redirect(request)
-
     wallet.balance -= amount
     wallet.save(update_fields=["balance", "updated_at"])
-    transaction_status = (
-        Transaction.Status.PENDING
-        if result.status == "pending"
-        else Transaction.Status.COMPLETED
-    )
-    provider_detail = (
-        f" FlashX reference: {result.provider_reference}"
-        if result.provider_reference
-        else ""
-    )
-    Transaction.objects.create(
+    supplier_transaction = Transaction.objects.create(
         wallet=wallet,
         transaction_type=(
             Transaction.Type.ACTIVATION
@@ -802,20 +864,36 @@ def buy_supplier_offer(request, offer_id):
             else Transaction.Type.CREDITS
         ),
         amount=amount,
-        status=transaction_status,
-        description=f"{offer.name}{provider_detail}",
+        status=Transaction.Status.PENDING,
+        description=offer.name,
         reference=reference,
         customer_email=customer_email,
     )
-    record_platform_sale(amount, offer.name, reference)
-    messages.success(
+    SupplierOrder.objects.create(
+        transaction=supplier_transaction,
+        supplier=offer.supplier,
+        offer=offer,
+        scheduled_at=timezone.now() + timedelta(seconds=random.randint(120, 295)),
+    )
+    is_activation = offer.offer_type == SupplierOffer.OfferType.ACTIVATION
+    if is_activation:
+        message = (
+            f"Your activation for {customer_email} has been queued. "
+            "Please allow 2–5 minutes for processing. Refresh order history for updates."
+        )
+    else:
+        message = (
+            f"Your credit order for {customer_email} has been queued. "
+            "Please allow 2–5 minutes for processing. Refresh order history for updates."
+        )
+    messages.info(
         request,
-        (
-            f"{offer.name} is in progress for {customer_email}.{provider_detail}"
-            if transaction_status == Transaction.Status.PENDING
-            else f"{offer.name} was activated for {customer_email}.{provider_detail}"
-        ),
-        extra_tags="order-success",
+        message,
+        extra_tags=" ".join((
+            "order-success",
+            "activation-order-success" if is_activation else "credit-order-success",
+            "order-pending",
+        )),
     )
     return _action_redirect(request)
 
@@ -853,7 +931,7 @@ def buy_credits(request, tool_id):
     amount = (credit_price * quantity).quantize(Decimal("0.01"))
     wallet, _ = Wallet.objects.select_for_update().get_or_create(user=request.user)
     if wallet.balance < amount:
-        messages.error(request, "Your wallet balance is too low. Add funds before buying credits.")
+        _prompt_for_wallet_top_up(request, tool.name, amount)
         return _action_redirect(request)
 
     credit_balance, _ = CreditBalance.objects.select_for_update().get_or_create(
@@ -880,7 +958,10 @@ def buy_credits(request, tool_id):
     )
     messages.success(
         request,
-        f"{quantity} credits added for {tool.name}.",
-        extra_tags="order-success",
+        (
+            f"{quantity} {tool.name} credit"
+            f"{'' if quantity == 1 else 's'} added to your account."
+        ),
+        extra_tags="order-success credit-order-success internal-credit-order",
     )
     return _action_redirect(request)

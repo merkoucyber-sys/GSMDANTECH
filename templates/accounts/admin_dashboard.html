@@ -20,6 +20,7 @@
             <a href="{% url 'exchange_rate_manager' %}"><span>↔</span> Exchange rates</a>
             <a href="{% url 'payment_instructions_manager' %}"><span>▣</span> Payment details</a>
             <a href="{% url 'manual_deposit_manager' %}"><span>◇</span> Deposit claims</a>
+            <a href="{% url 'supplier_order_manager' %}"><span>↻</span> Supplier orders</a>
             {% if request.user.is_superuser %}<a href="{% url 'supplier_manager' %}"><span>▤</span> Suppliers</a>{% endif %}
         </nav>
         <div class="sidebar-bottom">

@@ -1,10 +1,24 @@
 {% if messages %}
     {% for message in messages %}
-        <div class="admin-alert {{ message.tags }}">
-            <span>{{ message }}</span>
-            {% if 'order-success' in message.extra_tags %}
-                <a class="message-action" href="{% url 'rental_history' %}">View order history</a>
-            {% endif %}
-        </div>
+        {% if 'insufficient-balance' in message.extra_tags %}
+            <div class="admin-alert {{ message.tags }}"><span>{{ message }}</span></div>
+        {% elif 'order-success' in message.extra_tags %}
+            <dialog class="order-detail-dialog order-success-dialog {% if 'order-pending' in message.extra_tags %}is-pending{% else %}is-success{% endif %}" data-order-success-popup aria-labelledby="order-success-title-{{ forloop.counter }}">
+                <div class="order-success-content">
+                    <button class="order-success-close" type="button" data-order-dialog-close aria-label="Close order status">×</button>
+                    <span class="order-success-icon" aria-hidden="true">{% if 'order-pending' in message.extra_tags %}…{% else %}✓{% endif %}</span>
+                    <h2 id="order-success-title-{{ forloop.counter }}">{% if 'order-pending' in message.extra_tags %}Processing{% else %}Success{% endif %}</h2>
+                    <p>{{ message }}</p>
+                    <a class="button button-small credit-order-history-link" href="{% url 'rental_history' %}">View order history</a>
+                </div>
+            </dialog>
+        {% else %}
+            <div class="admin-alert {{ message.tags }}">
+                <span>{{ message }}</span>
+                {% if 'order-success' in message.extra_tags %}
+                    <a class="message-action" href="{% url 'rental_history' %}">View order history</a>
+                {% endif %}
+            </div>
+        {% endif %}
     {% endfor %}
 {% endif %}

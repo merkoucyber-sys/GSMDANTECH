@@ -2,6 +2,8 @@
     id="{{ tile_section }}-tool-{{ tool.id }}"
     class="home-product-tile"
     type="button"
+    data-home-categories="{% if tool.is_server_service %}activations {% endif %}{% if tool.is_rentable and not tool.is_server_service %}rentals {% endif %}{% if tool.supports_credits %}credits{% endif %}"
+    data-home-search="{{ tool.name }} {{ tool.category }}{% if tool.supplier %} {{ tool.supplier.name }}{% endif %}"
     data-order-dialog-open="home-order-tool-{{ tile_section }}-{{ tool.id }}"
     aria-haspopup="dialog"
     aria-controls="home-order-tool-{{ tile_section }}-{{ tool.id }}"

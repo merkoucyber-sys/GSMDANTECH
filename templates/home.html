@@ -9,15 +9,15 @@
         <a class="home-brand" href="{% url 'home' %}" aria-label="GSMDANTECH home"><span>G</span></a>
         <nav class="home-main-nav" aria-label="Main navigation">
             <a class="active" href="{% url 'home' %}">Home</a>
-            <a href="{% url 'tool_catalog' %}?service=server-credits">Activations/Credit Refilling</a>
-            <a href="{% url 'tool_catalog' %}?service=rentals">Tools to Rent &amp; Remote</a>
+            <a href="#activations">Activations/Credit Refilling</a>
+            <a href="#rentals">Tools to Rent &amp; Remote</a>
             <span class="home-nav-disabled" aria-disabled="true">IMEI/FRP IDs</span>
             <details class="home-service-menu">
                 <summary>Service List <span aria-hidden="true">⌄</span></summary>
                 <div>
-                    <a href="{% url 'tool_catalog' %}?service=server-credits">Activations/Credits</a>
-                    <a href="{% url 'tool_catalog' %}?service=rentals">Tool rent</a>
-                    <a href="{% url 'tool_catalog' %}">Service by group</a>
+                    <a href="#activations">Activations/Credits</a>
+                    <a href="#rentals">Tool rent</a>
+                    <a href="#recent">Service by group</a>
                     <span aria-disabled="true">IMEI service — coming soon</span>
                 </div>
             </details>
@@ -48,14 +48,32 @@
 <main class="home-catalog">
     {% if messages %}
         <div class="home-order-messages" aria-live="polite">
-            {% for message in messages %}
-                <div class="admin-alert {{ message.tags }}">{{ message }}</div>
-            {% endfor %}
+            {% include "marketplace/_messages.html" %}
         </div>
     {% endif %}
 
-    <section class="home-product-section">
-        <header><span>BEST SELLING</span><a href="{% url 'tool_catalog' %}?service=rentals">View all <b>→</b></a></header>
+    <form class="home-catalog-filter" id="home-catalog-filter">
+        <label for="home-tool-type">
+            <span>Tool type</span>
+            <select id="home-tool-type" name="type">
+                <option value="all">All services</option>
+                <option value="rentals">Tool rentals</option>
+                <option value="activations">Activations</option>
+                <option value="credits">Credits</option>
+            </select>
+        </label>
+        <label for="home-tool-search">
+            <span>Search tools and services</span>
+            <input id="home-tool-search" name="q" type="search" placeholder="Enter a tool or service name">
+        </label>
+        <button class="button button-small" type="submit">Search</button>
+    </form>
+    <p class="home-search-empty" id="home-search-empty" role="status" hidden>
+        No items match this category or search. Try another type or search term.
+    </p>
+
+    <section class="home-product-section" id="featured">
+        <header><span>BEST SELLING</span><a href="#rentals">View all <b>→</b></a></header>
         <div class="home-product-grid">
             {% for tool in featured_tools %}
                 {% include "partials/_home_tool_tile.html" with tool=tool tile_section="featured" %}
@@ -65,8 +83,8 @@
         </div>
     </section>
 
-    <section class="home-product-section">
-        <header><span>ACTIVATIONS &amp; CREDITS</span><a href="{% url 'tool_catalog' %}?service=server-credits">View all <b>→</b></a></header>
+    <section class="home-product-section" id="activations">
+        <header><span>ACTIVATIONS &amp; CREDITS</span><a href="#activations">View all <b>→</b></a></header>
         <div class="home-product-grid">
             {% for tool in activation_tools %}
                 {% include "partials/_home_tool_tile.html" with tool=tool tile_section="activations" %}
@@ -79,8 +97,8 @@
         </div>
     </section>
 
-    <section class="home-product-section">
-        <header><span>RECENT ADDED</span><a href="{% url 'tool_catalog' %}">View all <b>→</b></a></header>
+    <section class="home-product-section" id="recent">
+        <header><span>RECENT ADDED</span><a href="#recent">View all <b>→</b></a></header>
         <div class="home-product-grid">
             {% for tool in recent_tools %}
                 {% include "partials/_home_tool_tile.html" with tool=tool tile_section="recent" %}
@@ -94,8 +112,8 @@
         </div>
     </section>
 
-    <section class="home-product-section">
-        <header><span>TOOLS TO RENT</span><a href="{% url 'tool_catalog' %}?service=rentals">View all <b>→</b></a></header>
+    <section class="home-product-section" id="rentals">
+        <header><span>TOOLS TO RENT</span><a href="#rentals">View all <b>→</b></a></header>
         <div class="home-product-grid">
             {% for tool in rental_tools %}
                 {% include "partials/_home_tool_tile.html" with tool=tool tile_section="rentals" %}
@@ -129,7 +147,7 @@
         <div class="home-footer-main">
             <div class="home-footer-brand"><a class="home-brand" href="{% url 'home' %}"><span>G</span></a><strong>GSMDANTECH</strong><p>Phone repair services and tools, all in one place.</p></div>
             <div><h3>Company</h3><a href="{% url 'home' %}">Home</a><a href="{% url 'register' %}">Create account</a><a href="{% url 'login' %}">Log in</a></div>
-            <div><h3>Services</h3><a href="{% url 'tool_catalog' %}?service=server-credits">Activations &amp; credits</a><a href="{% url 'tool_catalog' %}?service=rentals">Tool rentals</a><a href="{% url 'wallet' %}">Wallet top up</a></div>
+            <div><h3>Services</h3><a href="{% url 'home' %}#activations">Activations &amp; credits</a><a href="{% url 'home' %}#rentals">Tool rentals</a><a href="{% url 'wallet' %}">Wallet top up</a></div>
             <div><h3>Support</h3><a href="mailto:ifo@gsmdantech.com">Email us</a><a href="https://t.me/DANTECH2" target="_blank" rel="noopener noreferrer">Telegram</a><a href="https://wa.me/254700269517" target="_blank" rel="noopener noreferrer">WhatsApp</a></div>
         </div>
         <div class="home-footer-copyright">© 2026 GSMDANTECH. All rights reserved. <span>Wallet accounting is maintained in USDT.</span></div>

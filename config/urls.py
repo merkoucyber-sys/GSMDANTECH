@@ -164,6 +164,16 @@ urlpatterns = [
         marketplace_views.test_supplier_connection,
         name='test_supplier_connection',
     ),
+    path(
+        'admin-panel/supplier-orders/',
+        marketplace_views.supplier_order_manager,
+        name='supplier_order_manager',
+    ),
+    path(
+        'admin-panel/supplier-orders/<int:order_id>/review/',
+        marketplace_views.review_supplier_order,
+        name='review_supplier_order',
+    ),
     path('tools/<int:tool_id>/rent/', marketplace_views.rent_tool, name='rent_tool'),
     path('tools/<int:tool_id>/credits/', marketplace_views.buy_credits, name='buy_credits'),
     path(

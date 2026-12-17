@@ -163,6 +163,57 @@ class SupplierOffer(models.Model):
         return f"{self.name} ({self.duration})"
 
 
+class SupplierOrder(models.Model):
+    class Status(models.TextChoices):
+        QUEUED = "queued", "Queued"
+        SUBMITTING = "submitting", "Submitting"
+        PROCESSING = "processing", "Processing"
+        COMPLETED = "completed", "Completed"
+        FAILED = "failed", "Failed"
+
+    transaction = models.OneToOneField(
+        "wallet.Transaction",
+        on_delete=models.CASCADE,
+        related_name="supplier_order",
+    )
+    supplier = models.ForeignKey(
+        Supplier,
+        on_delete=models.PROTECT,
+        related_name="orders",
+    )
+    offer = models.ForeignKey(
+        SupplierOffer,
+        on_delete=models.PROTECT,
+        related_name="orders",
+    )
+    status = models.CharField(
+        max_length=12,
+        choices=Status.choices,
+        default=Status.QUEUED,
+    )
+    scheduled_at = models.DateTimeField()
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    provider_reference = models.CharField(max_length=128, blank=True, db_index=True)
+    status_message = models.CharField(max_length=255, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_supplier_orders",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        return f"{self.offer.name} for {self.transaction.customer_email} ({self.status})"
+
+
 class ResellerPrice(models.Model):
     reseller = models.ForeignKey(
         settings.AUTH_USER_MODEL,

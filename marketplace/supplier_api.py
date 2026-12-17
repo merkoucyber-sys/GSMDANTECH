@@ -154,14 +154,16 @@ def place_flashx_order(supplier, offer_type, item_id, customer_email):
     raw_status = str(
         order.get("status")
         or payload.get("status")
-        or "success"
+        or ""
     ).strip().lower()
     if raw_status in ("pending", "processing", "in_progress", "in progress"):
         status = "pending"
     elif raw_status in ("failed", "failure", "error", "rejected", "cancelled", "canceled"):
         status = "failed"
-    else:
+    elif raw_status in ("success", "successful", "complete", "completed", "done"):
         status = "success"
+    else:
+        status = "pending"
     message = str(
         order.get("message")
         or payload.get("message")

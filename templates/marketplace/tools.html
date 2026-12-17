@@ -9,7 +9,7 @@
         <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">G</span><span>GSMDANTECH</span></a>
         <nav class="side-nav">
             <a href="{% url 'dashboard' %}"><span>⌂</span> Overview</a>
-            <a class="active" href="{% url 'tool_catalog' %}"><span>▣</span> Repair tools</a>
+            <a class="active" href="{% url 'home' %}#rentals"><span>▣</span> Repair tools</a>
             <a href="{% url 'wallet' %}"><span>◇</span> Wallet</a>
             <a href="{% url 'rental_history' %}"><span>▦</span> Rentals</a>
             <a href="{% url 'account' %}"><span>◎</span> Account</a>
@@ -51,7 +51,7 @@
                 </div>
                 <div class="tool-card-grid catalog-grid">
                     {% for tool in group.tools %}
-                        {% include "marketplace/_tool_card.html" with next_url="/tools/" %}
+                        {% include "marketplace/_tool_card.html" with next_url="/" %}
                     {% endfor %}
                 </div>
             </section>
@@ -83,14 +83,32 @@
                             <div class="tool-prices">
                                 <div><span>{{ offer.get_offer_type_display }}</span><strong>{{ offer.display_price|floatformat:2 }} {{ display_currency }} <small>/ {{ offer.duration }}</small></strong></div>
                             </div>
-                            <form method="post" action="{% url 'buy_supplier_offer' offer.id %}" class="credit-buy-form">
-                                {% csrf_token %}
-                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                <label for="supplier-email-{{ offer.id }}">Registered FlashX email</label>
-                                <input id="supplier-email-{{ offer.id }}" type="email" name="customer_email" maxlength="254" autocomplete="email" required>
-                                <button type="submit" class="button">{% if offer.offer_type == "activation" %}Activate for {{ offer.duration }}{% elif offer.offer_type == "rental" %}Rent for {{ offer.duration }}{% else %}Buy credits{% endif %}</button>
-                            </form>
+                            <button
+                                class="button"
+                                type="button"
+                                data-order-dialog-open="catalog-offer-{{ offer.id }}"
+                                aria-haspopup="dialog"
+                                aria-controls="catalog-offer-{{ offer.id }}"
+                            >{% if offer.offer_type == "activation" %}Activate for {{ offer.duration }}{% else %}Buy credits{% endif %}</button>
                         </article>
+                        <dialog id="catalog-offer-{{ offer.id }}" class="order-detail-dialog catalog-order-dialog" aria-labelledby="catalog-offer-title-{{ offer.id }}">
+                            <div class="order-detail-panel">
+                                <button class="order-detail-close" type="button" data-order-dialog-close aria-label="Close supplier order">×</button>
+                                <h2 id="catalog-offer-title-{{ offer.id }}">{{ offer.name }}</h2>
+                                <p class="order-detail-product">{{ offer.description }}</p>
+                                <div class="order-detail-amount">
+                                    <span>{{ offer.get_offer_type_display }} · {{ offer.duration }}</span>
+                                    <strong>{{ offer.display_price|floatformat:2 }} {{ display_currency }}</strong>
+                                </div>
+                                <form method="post" action="{% url 'buy_supplier_offer' offer.id %}" class="catalog-supplier-order-form">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{% url 'home' %}#activations">
+                                    <label for="supplier-email-{{ offer.id }}">Registered FlashX email</label>
+                                    <input id="supplier-email-{{ offer.id }}" type="email" name="customer_email" value="{{ request.user.email }}" maxlength="254" autocomplete="email" required>
+                                    <button type="submit" class="button">{% if offer.offer_type == "activation" %}Confirm activation{% else %}Buy credits{% endif %}</button>
+                                </form>
+                            </div>
+                        </dialog>
                     {% endfor %}
                 </div>
             </section>

@@ -25,9 +25,6 @@ from wallet.currencies import convert_usdt
 
 
 def home(request):
-    if request.user.is_staff:
-        return redirect("admin_dashboard")
-
     tools = tool_catalog_for_user(request.user)
     rental_tools = [
         tool for tool in tools
@@ -35,7 +32,7 @@ def home(request):
     ]
     activation_tools = [
         tool for tool in tools
-        if tool.supports_credits and tool.is_server_service
+        if tool.supports_credits
     ]
     featured_tools = [
         tool for tool in rental_tools
@@ -47,7 +44,7 @@ def home(request):
         SupplierOffer.objects.filter(
             is_active=True,
             supplier__is_active=True,
-        ).select_related("supplier").order_by("-pk")[:9]
+        ).select_related("supplier").order_by("-pk")
     )
     activation_offers = [
         offer for offer in supplier_offers

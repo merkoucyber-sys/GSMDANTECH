@@ -2,6 +2,8 @@
     id="{{ tile_section }}-offer-{{ offer.id }}"
     class="home-product-tile"
     type="button"
+    data-home-categories="{% if offer.offer_type == 'activation' %}activations{% else %}credits{% endif %}"
+    data-home-search="{{ offer.name }} {{ offer.supplier.name }} {{ offer.get_offer_type_display }}"
     data-order-dialog-open="home-order-offer-{{ tile_section }}-{{ offer.id }}"
     aria-haspopup="dialog"
     aria-controls="home-order-offer-{{ tile_section }}-{{ offer.id }}"

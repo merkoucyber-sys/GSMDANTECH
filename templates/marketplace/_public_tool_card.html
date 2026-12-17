@@ -24,10 +24,10 @@
         {% endif %}
     </div>
     {% if tool.is_rentable and tool.available_account_count %}
-        {% url 'tool_catalog' as catalog_url %}
+        {% url 'home' as home_url %}
         <div class="public-tool-actions">
-            <a class="button button-small" href="{% url 'login' %}?next={{ catalog_url|urlencode }}%23tool-{{ tool.id }}">Rent for {{ tool.rental_duration_display }}</a>
-            <a class="public-tool-register" href="{% url 'register' %}?next={{ catalog_url|urlencode }}%23tool-{{ tool.id }}">Create account</a>
+            <a class="button button-small" href="{% url 'login' %}?next={{ home_url|urlencode }}%23rentals-tool-{{ tool.id }}">Rent for {{ tool.rental_duration_display }}</a>
+            <a class="public-tool-register" href="{% url 'register' %}?next={{ home_url|urlencode }}%23rentals-tool-{{ tool.id }}">Create account</a>
         </div>
     {% elif tool.is_rentable %}
         <button class="button button-small public-tool-disabled" type="button" disabled>No account in stock</button>

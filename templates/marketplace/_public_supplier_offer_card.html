@@ -18,9 +18,9 @@
             <strong>{{ offer.price|floatformat:2 }} USDT</strong>
         </div>
         {% if offer.offer_type == "activation" %}
-            <a class="button button-small" href="{% url 'tool_catalog' %}?service=activations">View activation</a>
+            <a class="button button-small" href="{% url 'home' %}#activations-offer-{{ offer.id }}">View activation</a>
         {% else %}
-            <a class="button button-small" href="{% url 'tool_catalog' %}?service=rentals">View rental</a>
+            <a class="button button-small" href="{% url 'home' %}#rentals">View rental</a>
         {% endif %}
     </div>
     {% if offer.requires_registered_email %}

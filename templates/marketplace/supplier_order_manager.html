@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+
+{% block title %}Supplier orders — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell admin-shell tool-marketplace-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'admin_dashboard' %}">
+            <span class="brand-mark">G</span><span>GSMDANTECH</span>
+        </a>
+        <nav class="side-nav" aria-label="Administration navigation">
+            <a href="{% url 'admin_dashboard' %}"><span>⌂</span> Overview</a>
+            <a class="active" href="{% url 'supplier_order_manager' %}"><span>↻</span> Supplier orders</a>
+            <a href="{% url 'tool_product_manager' %}"><span>＋</span> Manage tools</a>
+            <a href="{% url 'tool_account_manager' %}"><span>▣</span> Tool accounts</a>
+            {% if request.user.is_superuser %}<a href="{% url 'supplier_manager' %}"><span>▤</span> Suppliers</a>{% endif %}
+        </nav>
+        <div class="sidebar-bottom">
+            <a href="{% url 'dashboard' %}"><span>◫</span> Client view</a>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit"><span>↪</span> Sign out</button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation">☰</button>
+            <div><p>Administration</p><h1>Supplier orders</h1></div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+
+        {% if messages %}
+            {% for message in messages %}<div class="admin-alert {{ message.tags }}">{{ message }}</div>{% endfor %}
+        {% endif %}
+
+        <p class="demo-note">Orders are submitted 2–5 minutes after checkout. If you activate a customer directly with the distributor, confirm it here even if the order is still queued or submitting. Refresh this page to see updates.</p>
+
+        <section class="panel transactions-panel">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Awaiting fulfillment</span><h2>Queued and processing</h2></div>
+            </div>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead><tr><th>Order</th><th>Type</th><th>Customer email</th><th>Offer</th><th>Amount</th><th>Status</th><th>Supplier reference</th><th>Review</th></tr></thead>
+                    <tbody>
+                        {% for order in open_orders %}
+                            <tr>
+                                <td>{{ order.transaction.reference }}<br><small>{{ order.created_at|date:"d-m-Y H:i" }}</small></td>
+                                <td>{{ order.transaction.get_transaction_type_display }}</td>
+                                <td>{{ order.transaction.customer_email }}</td>
+                                <td>{{ order.offer.name }}<br><small>{{ order.supplier.name }}</small></td>
+                                <td>{{ order.transaction.amount }} USDT</td>
+                                <td>
+                                    <span class="order-status-pill process-pending">{{ order.get_status_display }}</span>
+                                    {% if order.status == "queued" %}<br><small>Submit after {{ order.scheduled_at|date:"H:i:s" }}</small>{% endif %}
+                                    {% if order.status_message %}<br><small>{{ order.status_message }}</small>{% endif %}
+                                </td>
+                                <td>{{ order.provider_reference|default:"—" }}</td>
+                                <td class="table-actions">
+                                    {% if order.offer.offer_type == "activation" %}
+                                        <form method="post" action="{% url 'review_supplier_order' order.id %}" data-confirm="Confirm the distributor activated this customer before marking the activation successful.">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="complete_activation">
+                                            <input type="text" name="review_note" maxlength="255" placeholder="Optional confirmation note" aria-label="Activation confirmation note">
+                                            <button class="action-button" type="submit">Mark activation successful</button>
+                                        </form>
+                                        {% if order.status == "processing" %}
+                                            <form method="post" action="{% url 'review_supplier_order' order.id %}">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="action" value="fail">
+                                                <input type="text" name="review_note" maxlength="255" placeholder="Reason" aria-label="Failure reason">
+                                                <button class="action-button" type="submit">Fail and refund</button>
+                                            </form>
+                                        {% endif %}
+                                    {% elif order.status == "processing" %}
+                                        <form method="post" action="{% url 'review_supplier_order' order.id %}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="complete">
+                                            <input type="text" name="review_note" maxlength="255" placeholder="Optional note" aria-label="Completion note">
+                                            <button class="action-button" type="submit">Mark successful</button>
+                                        </form>
+                                        <form method="post" action="{% url 'review_supplier_order' order.id %}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="fail">
+                                            <input type="text" name="review_note" maxlength="255" placeholder="Reason" aria-label="Failure reason">
+                                            <button class="action-button" type="submit">Fail and refund</button>
+                                        </form>
+                                    {% else %}
+                                        <span>Review when processing</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="8">No orders are waiting for fulfillment or review.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel transactions-panel">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Recently resolved</span><h2>Completed and failed</h2></div>
+            </div>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead><tr><th>Order</th><th>Customer email</th><th>Offer</th><th>Amount</th><th>Status</th><th>Provider reference</th><th>Review note</th></tr></thead>
+                    <tbody>
+                        {% for order in recent_orders %}
+                            <tr>
+                                <td>{{ order.transaction.reference }}<br><small>{{ order.updated_at|date:"d-m-Y H:i" }}</small></td>
+                                <td>{{ order.transaction.customer_email }}</td>
+                                <td>{{ order.offer.name }}</td>
+                                <td>{{ order.transaction.amount }} USDT</td>
+                                <td><span class="order-status-pill process-{{ order.status }}">{{ order.get_status_display }}</span></td>
+                                <td>{{ order.provider_reference|default:"—" }}</td>
+                                <td>{{ order.review_note|default:order.status_message|default:"—" }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="7">No resolved supplier orders yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}

@@ -21,7 +21,7 @@ Mobile web repair tools server.
    ```
 
    Put it in `DANTECH_CREDENTIALS_KEY` in `.env`. Keep this key stable; changing it makes saved supplier and tool-account credentials unreadable.
-6. Run `python manage.py migrate`, then `python manage.py runserver`.
+6. Run `python manage.py migrate`, then `python manage.py runserver`. In a second terminal, run `python manage.py process_supplier_orders` to submit delayed supplier orders.
 
 The local `.env`, SQLite database, and virtual environment are excluded from Git. Never commit payment credentials. Set `DANTECH_DEBUG=false` and configure `DANTECH_ALLOWED_HOSTS` for deployment. Payment provider callbacks require a public HTTPS URL in `DANTECH_PUBLIC_URL`.
 
@@ -32,7 +32,8 @@ See [PAYMENTS.md](PAYMENTS.md) for payment provider setup.
 1. Add a PostgreSQL service to the Railway project and reference its `DATABASE_URL` from the Django app service.
 2. Set `DANTECH_SECRET_KEY`, `DANTECH_CREDENTIALS_KEY`, `DANTECH_DEBUG=false`, `DANTECH_ALLOWED_HOSTS`, `DANTECH_CSRF_TRUSTED_ORIGINS`, and `DANTECH_PUBLIC_URL` in the app service's Variables. Use the Railway HTTPS domain for the host, trusted origin, and public URL. Railway does not read the local `.env` file.
 3. Add payment credentials as Railway Variables; never commit them. Configure the `DANTECH_EMAIL_*` variables if production email is needed.
-4. Deploy. Railway installs `requirements.txt`; the `Procfile` runs migrations and collects static assets before starting Gunicorn. Migrations create the database schema; they do not copy existing records from local SQLite.
+4. Deploy the web service. Railway installs `requirements.txt`; the `Procfile` runs migrations and collects static assets before starting Gunicorn. Add a separate Railway worker service using the same repository and environment variables, with start command `python manage.py process_supplier_orders`; it submits queued supplier orders after the 2–5 minute processing delay. Migrations create the database schema; they do not copy existing records from local SQLite.
+5. Staff can review supplier orders from **Admin dashboard → Supplier orders**. For activation orders, staff may mark the customer activation successful from any open status after confirming it with the distributor, including activations completed manually. This completes the customer's activation order without changing their GSMDANTECH login status. Other orders remain reviewable once processing; marking an order failed refunds the customer's wallet.
 
 For an existing SQLite data transfer, copy the exact local `DANTECH_CREDENTIALS_KEY` into Railway before importing. It decrypts stored supplier and shared tool-account credentials; generating a replacement makes existing encrypted values unreadable. Keep the data export private and never commit it.
 
