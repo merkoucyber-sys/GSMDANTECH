@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.db import transaction
 
-from .models import Supplier, SupplierOffer
+from .models import Supplier, SupplierOffer, ToolProduct
 from .supplier_api import SupplierConnectionError, fetch_flashx_catalog
 
 
@@ -132,6 +132,13 @@ def sync_flashx_catalog(supplier):
                 service_id=service["service_id"],
             ).first()
             if offer is None:
+                offer = SupplierOffer.objects.filter(
+                    supplier=supplier,
+                    offer_type=service["offer_type"],
+                    duration__iexact=service["duration"],
+                    name__istartswith=f"{service['name']} -",
+                ).first()
+            if offer is None:
                 offer = SupplierOffer(
                     supplier=supplier,
                     name=_available_offer_name(supplier, service),
@@ -146,15 +153,23 @@ def sync_flashx_catalog(supplier):
                 created_count += 1
                 continue
 
+            previous_service_id = offer.service_id
             offer.name = _available_offer_name(supplier, service, offer)
+            offer.service_id = service["service_id"]
             offer.offer_type = service["offer_type"]
             offer.duration = service["duration"]
             offer.description = service["description"]
             offer.save(update_fields=(
+                "service_id",
                 "name",
                 "offer_type",
                 "duration",
                 "description",
             ))
+            if previous_service_id and previous_service_id != service["service_id"]:
+                ToolProduct.objects.filter(
+                    supplier=supplier,
+                    supplier_product_code=previous_service_id,
+                ).update(supplier_product_code=service["service_id"])
             updated_count += 1
     return created_count, updated_count

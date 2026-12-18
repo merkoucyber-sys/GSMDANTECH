@@ -170,6 +170,16 @@ class SupplierOffer(models.Model):
             }
         super().save(*args, **kwargs)
 
+    @property
+    def customer_delivery_label(self):
+        if self.offer_type == self.OfferType.ACTIVATION:
+            return "Instant"
+        if self.offer_type == self.OfferType.CREDITS:
+            if "phoenix" in self.name.casefold():
+                return "Instant · 5–15 minutes"
+            return "5–15 minutes"
+        return self.duration
+
     def __str__(self):
         return f"{self.name} ({self.duration})"
 

@@ -13,7 +13,6 @@
     </div>
     <p class="public-tool-category">{{ tool.category }}</p>
     <h3>{{ tool.name }}</h3>
-    {% if tool.supplier %}<p class="public-tool-category">Supplier: {{ tool.supplier.name }}</p>{% endif %}
     <p class="public-tool-description">{{ tool.description }}</p>
     <div class="public-tool-prices">
         {% if tool.is_rentable %}

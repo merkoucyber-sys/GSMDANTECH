@@ -3,15 +3,15 @@
     class="home-product-tile"
     type="button"
     data-home-categories="{% if offer.offer_type == 'rental' %}rentals{% elif offer.offer_type == 'activation' %}activations{% else %}credits{% endif %}"
-    data-home-search="{{ offer.name }} {{ offer.supplier.name }} {{ offer.get_offer_type_display }}"
+    data-home-search="{{ offer.name }} {{ offer.get_offer_type_display }}"
     data-order-dialog-open="home-order-offer-{{ tile_section }}-{{ offer.id }}"
     aria-haspopup="dialog"
     aria-controls="home-order-offer-{{ tile_section }}-{{ offer.id }}"
 >
-    <span class="home-product-image home-offer-image" aria-hidden="true">{{ offer.supplier.name|first|upper }}</span>
+    <span class="home-product-image home-offer-image" aria-hidden="true">{{ offer.name|first|upper }}</span>
     <span class="home-product-copy">
         <strong>{{ offer.name }}</strong>
-        <small>{{ offer.supplier.name }} · {{ offer.duration }}</small>
+        <small>{{ offer.customer_delivery_label }}</small>
         <span class="home-product-tags">
             <span>{{ offer.get_offer_type_display }}</span>
             <span>Price {{ offer.display_price|floatformat:2 }} {{ display_currency }}</span>
@@ -29,7 +29,7 @@
         <h2 id="home-order-offer-title-{{ tile_section }}-{{ offer.id }}">{{ offer.name }}</h2>
         <p class="order-detail-product">{{ offer.description }}</p>
         <div class="home-product-tags home-order-prices">
-            <span>{{ offer.get_offer_type_display }} · {{ offer.duration }}</span>
+            <span>{{ offer.get_offer_type_display }} · {{ offer.customer_delivery_label }}</span>
             <span>Price {{ offer.display_price|floatformat:2 }} {{ display_currency }}</span>
         </div>
         <div class="home-product-actions">

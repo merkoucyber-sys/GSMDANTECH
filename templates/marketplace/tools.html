@@ -62,7 +62,7 @@
         {% if supplier_offers %}
             <section class="tool-category">
                 <div class="tool-category-heading">
-                    <h2>Supplier rentals, activations and credits</h2>
+                    <h2>Rentals, activations and credits</h2>
                     <span>{{ supplier_offers|length }} offer{{ supplier_offers|length|pluralize }}</span>
                 </div>
                 <div class="tool-card-grid catalog-grid">
@@ -73,8 +73,7 @@
                                 <span class="tool-availability"><i></i>Available to order</span>
                             </div>
                             <h3>{{ offer.name }}</h3>
-                            <p class="tool-category-label">{{ offer.get_offer_type_display }} · {{ offer.duration }}</p>
-                            <p class="tool-category-label">Supplier: {{ offer.supplier.name }}</p>
+                            <p class="tool-category-label">{{ offer.get_offer_type_display }} · {{ offer.customer_delivery_label }}</p>
                             <p class="tool-description">{{ offer.description }}</p>
                             {% if offer.offer_type == "rental" and offer.supplier.integration_type == "rest" %}
                                 <p class="tool-category-label">FlashX returns rental login details. No email required.</p>
@@ -98,7 +97,7 @@
                                 <h2 id="catalog-offer-title-{{ offer.id }}">{{ offer.name }}</h2>
                                 <p class="order-detail-product">{{ offer.description }}</p>
                                 <div class="order-detail-amount">
-                                    <span>{{ offer.get_offer_type_display }} · {{ offer.duration }}</span>
+                                    <span>{{ offer.get_offer_type_display }} · {{ offer.customer_delivery_label }}</span>
                                     <strong>{{ offer.display_price|floatformat:2 }} {{ display_currency }}</strong>
                                 </div>
                                 <form method="post" action="{% url 'buy_supplier_offer' offer.id %}" class="catalog-supplier-order-form">

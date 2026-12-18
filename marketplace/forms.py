@@ -175,11 +175,33 @@ class SupplierForm(forms.ModelForm):
 class SupplierOfferForm(forms.ModelForm):
     class Meta:
         model = SupplierOffer
-        fields = ("price", "is_active")
-        labels = {"price": "Customer price (USDT)"}
+        fields = ("service_id", "price", "is_active")
+        labels = {
+            "service_id": "Distributor service ID",
+            "price": "Customer price (USDT)",
+            "is_active": "Visible to customers",
+        }
         widgets = {
+            "service_id": forms.TextInput(
+                attrs={"placeholder": "Distributor service ID"}
+            ),
             "price": forms.NumberInput(attrs={"step": "0.01", "min": "0.01"}),
         }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        supplier = self.instance.supplier
+        if "service_id" not in self.data:
+            cleaned_data["service_id"] = self.instance.service_id
+        if (
+            supplier.integration_type == Supplier.IntegrationType.REST
+            and not cleaned_data.get("service_id")
+        ):
+            self.add_error(
+                "service_id",
+                "Enter the distributor service ID for API fulfillment.",
+            )
+        return cleaned_data
 
 
 class SupplierOfferCreateForm(forms.ModelForm):

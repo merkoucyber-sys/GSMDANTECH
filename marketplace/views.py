@@ -195,7 +195,7 @@ def rental_history(request):
             )
             order_target = f" for {customer_email}" if customer_email else ""
             details = (
-                f"Your {order_type}{order_target} is queued. Please allow 2–5 minutes "
+                f"Your {order_type}{order_target} is queued. Please allow 5–15 minutes "
                 "for processing, then refresh this page for updates."
             )
         elif (
@@ -1027,8 +1027,14 @@ def buy_supplier_offer(request, offer_id):
         ),
         scheduled_at=(
             timezone.now()
-            if manual_fulfillment
-            else timezone.now() + timedelta(seconds=random.randint(120, 295))
+            if manual_fulfillment or offer.offer_type == SupplierOffer.OfferType.ACTIVATION
+            else timezone.now() + timedelta(
+                seconds=(
+                    random.randint(300, 900)
+                    if offer.offer_type == SupplierOffer.OfferType.CREDITS
+                    else random.randint(120, 295)
+                )
+            )
         ),
         status_message=(
             "Awaiting manual fulfillment by staff."
@@ -1062,9 +1068,15 @@ def buy_supplier_offer(request, offer_id):
             )
         )
         order_target = f" for {customer_email}" if customer_email else ""
+        if is_activation:
+            delivery_message = "It will be activated instantly."
+        elif offer.offer_type == SupplierOffer.OfferType.CREDITS:
+            delivery_message = "Please allow 5–15 minutes for processing."
+        else:
+            delivery_message = "Please allow 2–5 minutes for processing."
         message = (
             f"Your {request_type}{order_target} has been queued. "
-            "Please allow 2–5 minutes for processing. Refresh order history for updates."
+            f"{delivery_message} Refresh order history for updates."
         )
     messages.info(
         request,

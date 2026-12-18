@@ -5,12 +5,11 @@
         </span>
         <span class="public-offer-type">{{ offer.get_offer_type_display }}</span>
     </div>
-    <p class="public-tool-category">{{ offer.supplier.name }}</p>
     <h3>{{ offer.name }}</h3>
     <p class="public-tool-description">{{ offer.description }}</p>
     <div class="public-offer-summary">
-        <span>Service term</span>
-        <strong>{{ offer.duration }}</strong>
+        <span>Delivery</span>
+        <strong>{{ offer.customer_delivery_label }}</strong>
     </div>
     <div class="public-offer-footer">
         <div>

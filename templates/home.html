@@ -129,16 +129,6 @@
         </div>
     </section>
 
-    <section class="home-supplier-section">
-        <h2>OUR SUPPLIERS</h2>
-        <div class="home-supplier-list">
-            {% for supplier in suppliers %}
-                <span class="home-supplier-mark">{{ supplier.name }}</span>
-            {% empty %}
-                <span class="home-supplier-empty">New service partners coming soon.</span>
-            {% endfor %}
-        </div>
-    </section>
 </main>
 {% endblock %}
 

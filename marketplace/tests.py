@@ -366,7 +366,11 @@ class ToolMarketplaceTests(TestCase):
         self.amt.refresh_from_db()
         self.assertEqual(self.amt.supplier, supplier)
         self.assertEqual(self.amt.supplier_product_code, "amt-service-001")
-        self.assertContains(self.client.get(reverse("tool_catalog")), "Supplier: Mapped supplier")
+        self.assertContains(self.client.get(reverse("tool_catalog")), self.amt.name)
+        self.assertNotContains(
+            self.client.get(reverse("tool_catalog")),
+            "Supplier: Mapped supplier",
+        )
         encrypted_credentials = supplier.api_credentials_encrypted
         edit_response = self.client.post(
             reverse("edit_supplier", args=[supplier.pk]),
@@ -505,6 +509,50 @@ class ToolMarketplaceTests(TestCase):
         self.assertEqual(new_offer.price, Decimal("0.01"))
         self.assertFalse(new_offer.is_active)
         self.assertFalse(new_offer.requires_registered_email)
+
+    @patch("marketplace.catalog_sync.fetch_flashx_catalog")
+    def test_catalog_sync_updates_changed_service_id_without_duplicate(
+        self,
+        fetch_catalog,
+    ):
+        supplier = Supplier.objects.get(name="FlashXPro")
+        offer = SupplierOffer.objects.get(service_id="100020")
+        offer.name = "External Tool - 3-month activation"
+        offer.duration = "3 Months"
+        offer.save(update_fields=["name", "duration"])
+        tool = ToolProduct.objects.filter(supplier=supplier).first()
+        if tool:
+            tool.supplier_product_code = "100020"
+            tool.save(update_fields=["supplier_product_code"])
+
+        fetch_catalog.return_value = {
+            "data": [{
+                "Service ID": 100099,
+                "Type": "Activation",
+                "Service Name": "External Tool",
+                "Duration": "3 Months",
+            }],
+        }
+        self.client.force_login(self.platform_owner)
+
+        response = self.client.post(
+            reverse("sync_supplier_catalog", args=[supplier.pk]),
+            follow=True,
+        )
+
+        offer.refresh_from_db()
+        self.assertContains(response, "existing service")
+        self.assertEqual(offer.service_id, "100099")
+        self.assertEqual(
+            SupplierOffer.objects.filter(
+                supplier=supplier,
+                name=offer.name,
+            ).count(),
+            1,
+        )
+        if tool:
+            tool.refresh_from_db()
+            self.assertEqual(tool.supplier_product_code, "100099")
 
     @patch("marketplace.order_services.place_flashx_order")
     def test_manual_activation_can_be_rejected_with_reason_and_refunded(self, place_order):
@@ -790,7 +838,7 @@ class ToolMarketplaceTests(TestCase):
         self.assertEqual(response.redirect_chain, [(reverse("tool_catalog"), 302)])
         self.assertContains(response, ">Processing</h2>")
         self.assertContains(response, "flashx-user@example.com")
-        self.assertContains(response, "2–5 minutes")
+        self.assertContains(response, "It will be activated instantly")
         self.assertFalse(opener.open.called)
 
         order = self.wallet.transactions.get(
@@ -798,8 +846,8 @@ class ToolMarketplaceTests(TestCase):
         )
         supplier_order = SupplierOrder.objects.get(transaction=order)
         delay = (supplier_order.scheduled_at - order.created_at).total_seconds()
-        self.assertGreaterEqual(delay, 120)
-        self.assertLessEqual(delay, 295.1)
+        self.assertGreaterEqual(delay, 0)
+        self.assertLessEqual(delay, 60)
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("5.00"))
 
