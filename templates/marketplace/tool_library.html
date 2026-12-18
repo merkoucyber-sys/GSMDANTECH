@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}Tools Library — GSMDANTECH{% endblock %}
+{% block body_class %}marketplace-page{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell tool-marketplace-shell customer-portal">
+    {% include "partials/customer_nav.html" %}
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <div><p>Customer tools</p><h1>Tools Library</h1></div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <a class="button button-small" href="{% url 'tool_catalog' %}">Browse services</a>
+            </div>
+        </header>
+
+        <section class="panel">
+            <div class="panel-heading">
+                <div>
+                    <span class="panel-kicker">Official links</span>
+                    <h2>Open your tools</h2>
+                </div>
+            </div>
+            <p class="demo-note">These links open the official tool websites. GSMDANTECH does not host or redistribute the linked software.</p>
+            {% if library_tools %}
+                <div class="tool-card-grid">
+                    {% for tool in library_tools %}
+                        <article class="tool-card">
+                            <div class="tool-card-top"><span class="tool-icon" aria-hidden="true">↗</span><span class="tool-availability"><i></i>{{ tool.category }}</span></div>
+                            <h3>{{ tool.name }}</h3>
+                            <p class="tool-description">{{ tool.description }}</p>
+                            <a class="button" href="{{ tool.official_website }}" target="_blank" rel="noopener noreferrer">Open official website</a>
+                        </article>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="empty-note">No official tool links are available yet. Check back later.</p>
+            {% endif %}
+        </section>
+    </main>
+</div>
+{% endblock %}

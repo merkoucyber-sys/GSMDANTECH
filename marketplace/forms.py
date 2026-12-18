@@ -15,6 +15,7 @@ class ToolProductForm(forms.ModelForm):
             "name",
             "category",
             "description",
+            "official_website",
             "icon",
             "rental_price_per_day",
             "rental_duration_value",
@@ -29,6 +30,7 @@ class ToolProductForm(forms.ModelForm):
             "is_active",
         )
         labels = {
+            "official_website": "Official tool website",
             "rental_price_per_day": "Fixed price for this rental term (USDT)",
             "rental_duration_value": "Rental duration amount",
             "rental_duration_unit": "Rental duration unit",
@@ -37,6 +39,9 @@ class ToolProductForm(forms.ModelForm):
             "supports_credits": "Offer credits",
         }
         help_texts = {
+            "official_website": (
+                "Optional HTTPS link shown to signed-in customers in the Tools Library."
+            ),
             "rental_duration_value": (
                 "Enter the number for this tool's fixed rental term."
             ),
@@ -56,6 +61,9 @@ class ToolProductForm(forms.ModelForm):
             "name": forms.TextInput(attrs={"placeholder": "Tool name"}),
             "category": forms.TextInput(attrs={"placeholder": "Category, e.g. Android tools"}),
             "description": forms.TextInput(attrs={"placeholder": "Short description"}),
+            "official_website": forms.URLInput(
+                attrs={"placeholder": "https://official-tool-website.example"}
+            ),
             "rental_price_per_day": forms.NumberInput(attrs={"step": "0.01", "min": "0.01"}),
             "rental_duration_value": forms.NumberInput(attrs={"min": "1", "step": "1"}),
             "rental_duration_unit": forms.Select(),
@@ -90,6 +98,12 @@ class ToolProductForm(forms.ModelForm):
                 "Enter the supplier's product code for API fulfillment.",
             )
         return cleaned_data
+
+    def clean_official_website(self):
+        website = self.cleaned_data.get("official_website")
+        if website and urlparse(website).scheme.lower() != "https":
+            raise forms.ValidationError("Official tool websites must use HTTPS.")
+        return website
 
 
 class ResellerPriceForm(forms.Form):

@@ -59,7 +59,7 @@
                     <button class="button button-small" type="submit">{{ submit_label }}</button>
                     {% if editing_tool %}<a class="action-button" href="{% url 'tool_product_manager' %}">Cancel</a>{% endif %}
                 </div>
-                {% if not editing_tool %}<p class="demo-note">Use the “Server Services” category for activation/credit offers. To rent tools you own, enable rentals and add available credentials under Tool accounts; rental orders stay unavailable until an account is in stock.</p>{% endif %}
+                {% if not editing_tool %}<p class="demo-note">Use the “Server Services” category for activation/credit offers. To rent tools you own, enable rentals and add available credentials under Tool accounts; rental orders stay unavailable until an account is in stock. Add an HTTPS official website to make it available in the signed-in customer Tools Library.</p>{% endif %}
             </form>
         </section>
 
@@ -70,7 +70,7 @@
             <div class="table-scroll">
                 <table class="admin-table">
                     <thead>
-                        <tr><th>Tool / supplier</th><th>Supplier cost</th><th>Rental term and price</th><th>Credit price</th><th>Visibility</th><th>Actions</th></tr>
+                        <tr><th>Tool / supplier</th><th>Official website</th><th>Supplier cost</th><th>Rental term and price</th><th>Credit price</th><th>Visibility</th><th>Actions</th></tr>
                     </thead>
                     <tbody>
                         {% for tool in tools %}
@@ -82,6 +82,7 @@
                                     {{ tool.name }}<small class="tool-manager-category">{{ tool.category }}</small>
                                     {% if tool.supplier %}<small class="tool-manager-category">{{ tool.supplier.name }} · {{ tool.supplier_product_code|default:"No product code" }}</small>{% endif %}
                                 </td>
+                                <td>{% if tool.official_website %}<a href="{{ tool.official_website }}" target="_blank" rel="noopener noreferrer">Open website</a>{% else %}—{% endif %}</td>
                                 <td>{{ tool.supplier_cost|floatformat:2 }} USDT</td>
                                 <td>{% if tool.is_rentable %}{{ tool.rental_price_per_day|floatformat:2 }} USDT / {{ tool.rental_duration_display }}{% else %}—{% endif %}</td>
                                 <td>{% if tool.supports_credits %}{{ tool.credit_price|floatformat:2 }} USDT / credit{% else %}—{% endif %}</td>
@@ -103,7 +104,7 @@
                                 </td>
                             </tr>
                         {% empty %}
-                            <tr><td colspan="6">No tools have been added.</td></tr>
+                            <tr><td colspan="7">No tools have been added.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

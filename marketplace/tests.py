@@ -118,6 +118,56 @@ class ToolMarketplaceTests(TestCase):
         )
         self.assertContains(response, 'class="order-detail-dialog catalog-order-dialog"')
 
+    def test_tool_library_requires_login_and_lists_only_active_official_links(self):
+        self.amt.official_website = "https://official.example/tool"
+        self.amt.save(update_fields=["official_website"])
+        hidden_tool = ToolProduct.objects.exclude(pk=self.amt.pk).first()
+        hidden_tool.official_website = "https://hidden.example/tool"
+        hidden_tool.is_active = False
+        hidden_tool.save(update_fields=["official_website", "is_active"])
+
+        self.client.logout()
+        response = self.client.get(reverse("tool_library"))
+        self.assertRedirects(
+            response,
+            f"{reverse('login')}?next={reverse('tool_library')}",
+        )
+
+        self.client.force_login(self.user)
+        library = self.client.get(reverse("tool_library"))
+
+        self.assertContains(library, "Tools Library")
+        self.assertContains(library, "https://official.example/tool")
+        self.assertNotContains(library, "https://hidden.example/tool")
+
+    def test_staff_can_add_only_https_official_tool_websites(self):
+        self.client.force_login(self.platform_owner)
+        edit_url = reverse("edit_tool_product", args=[self.amt.pk])
+        form_data = {
+            "name": self.amt.name,
+            "category": self.amt.category,
+            "description": self.amt.description,
+            "official_website": "http://official.example/tool",
+            "rental_price_per_day": self.amt.rental_price_per_day,
+            "rental_duration_value": self.amt.rental_duration_value,
+            "rental_duration_unit": self.amt.rental_duration_unit,
+            "is_rentable": "on",
+            "supports_credits": "on",
+            "credit_price": self.amt.credit_price,
+            "supplier_cost": self.amt.supplier_cost,
+            "is_active": "on",
+        }
+
+        rejected = self.client.post(edit_url, form_data)
+        self.assertEqual(rejected.status_code, 200)
+        self.assertContains(rejected, "Official tool websites must use HTTPS.")
+
+        form_data["official_website"] = "https://official.example/tool"
+        saved = self.client.post(edit_url, form_data)
+        self.assertRedirects(saved, reverse("tool_product_manager"))
+        self.amt.refresh_from_db()
+        self.assertEqual(self.amt.official_website, "https://official.example/tool")
+
     def test_homepage_opens_order_dialogs_for_rent_credit_and_activation(self):
         response = self.client.get(reverse("home"))
         activation = SupplierOffer.objects.filter(

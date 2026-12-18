@@ -52,6 +52,7 @@ class ToolProduct(models.Model):
     name = models.CharField(max_length=120, unique=True)
     category = models.CharField(max_length=80, default="Other")
     description = models.CharField(max_length=255)
+    official_website = models.URLField(max_length=500, blank=True)
     icon = models.ImageField(upload_to="tool_icons/", blank=True)
     rental_price_per_day = models.DecimalField(
         max_digits=8,

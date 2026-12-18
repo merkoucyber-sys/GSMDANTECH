@@ -117,6 +117,7 @@ urlpatterns = [
         name='paypal_webhook',
     ),
     path('rentals/', marketplace_views.rental_history, name='rental_history'),
+    path('tools/library/', marketplace_views.tool_library, name='tool_library'),
     path('tools/', marketplace_views.tool_catalog, name='tool_catalog'),
     path('admin-panel/tools/', marketplace_views.tool_product_manager, name='tool_product_manager'),
     path(

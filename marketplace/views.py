@@ -287,6 +287,18 @@ def rental_history(request):
 
 
 @login_required
+def tool_library(request):
+    tools = ToolProduct.objects.filter(
+        is_active=True,
+    ).exclude(
+        official_website="",
+    ).order_by("category", "name")
+    return render(request, "marketplace/tool_library.html", {
+        "library_tools": tools,
+    })
+
+
+@login_required
 def tool_catalog(request):
     expire_tool_accounts()
     tools = tool_catalog_for_user(request.user)

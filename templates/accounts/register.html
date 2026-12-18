@@ -65,7 +65,7 @@
 
                 <button class="button auth-submit" type="submit">Create account <span aria-hidden="true">→</span></button>
             </form>
-            <p class="auth-switch">Already have an account? <a href="{% url 'login' %}">Sign in</a></p>
+            <p class="auth-switch">Already have an account? <a href="{% url 'login' %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}">Sign in</a></p>
         </div>
     </section>
     <aside class="auth-art">

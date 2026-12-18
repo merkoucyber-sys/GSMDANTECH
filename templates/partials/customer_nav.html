@@ -4,6 +4,7 @@
     </a>
     <nav class="customer-main-nav" aria-label="Main navigation">
         <a href="{% url 'home' %}">Home</a>
+        <a href="{% url 'tool_library' %}">Tools Library</a>
         <a href="{% url 'home' %}#activations">Activations/Credit Refilling</a>
         <a href="{% url 'home' %}#rentals">Tools to Rent &amp; Remote</a>
         <span class="customer-nav-disabled" aria-disabled="true">IMEI/FRP Services</span>
@@ -12,6 +13,7 @@
             <div class="customer-service-list">
                 <a href="{% url 'home' %}#activations">Activations/Credits</a>
                 <a href="{% url 'home' %}#rentals">Tool rent</a>
+                <a href="{% url 'tool_library' %}">Tools Library</a>
                 <a href="{% url 'home' %}#recent">Service by group</a>
                 <span aria-disabled="true">IMEI service — coming soon</span>
             </div>
@@ -25,6 +27,7 @@
         </summary>
         <div class="customer-account-list">
             <a href="{% url 'dashboard' %}">Dashboard</a>
+            <a href="{% url 'tool_library' %}">Tools Library</a>
             <a href="{% url 'rental_history' %}">Order History</a>
             <a href="{% url 'wallet' %}">Add Balance</a>
             <a href="{% url 'account' %}">Profile</a>

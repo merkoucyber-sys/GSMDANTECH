@@ -148,6 +148,32 @@ class AuthenticationPagesTests(TestCase):
 
         self.assertRedirects(response, reverse("tool_catalog"))
 
+    def test_registration_returns_to_tools_library(self):
+        response = self.client.post(
+            reverse("register"),
+            {
+                "first_name": "Amina",
+                "last_name": "Yusuf",
+                "email": "amina-library@example.com",
+                "phone_number": "",
+                "password1": "Zebra!Safe432",
+                "password2": "Zebra!Safe432",
+                "next": reverse("tool_library"),
+            },
+        )
+
+        self.assertRedirects(response, reverse("tool_library"))
+
+    def test_login_registration_link_preserves_tools_library_destination(self):
+        response = self.client.get(
+            f"{reverse('login')}?next={reverse('tool_library')}",
+        )
+
+        self.assertContains(
+            response,
+            f'{reverse("register")}?next={reverse("tool_library")}',
+        )
+
     def test_login_redirects_to_dashboard(self):
         user = get_user_model().objects.create_user(
             username="amina",
