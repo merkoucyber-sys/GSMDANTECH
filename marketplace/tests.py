@@ -390,7 +390,10 @@ class ToolMarketplaceTests(TestCase):
     def test_supplier_rentals_are_listed_without_an_email_field(self):
         response = self.client.get(reverse("tool_catalog"))
 
-        self.assertContains(response, "Supplier rentals, activations and credits")
+        self.assertContains(response, "Rentals, activations and credits")
+        self.assertContains(response, "Activation · Instant")
+        self.assertNotContains(response, "Supplier:")
+        self.assertNotContains(response, "FlashX returns")
         self.assertContains(response, "FlashXPro Tool - 24-hour rental")
         self.assertContains(response, "Rent for 24 hours")
         self.assertContains(response, "FlashXPro Tool - 3-month activation")
@@ -601,6 +604,14 @@ class ToolMarketplaceTests(TestCase):
         supplier_order = SupplierOrder.objects.get(transaction=activation)
         self.assertEqual(supplier_order.status, SupplierOrder.Status.PROCESSING)
         self.assertIn("manual fulfillment by staff", supplier_order.status_message)
+        self.assertNotContains(
+            self.client.get(reverse("tool_catalog")),
+            "Manual Phone Activation",
+        )
+        self.assertNotContains(
+            self.client.get(reverse("home")),
+            "Manual Phone Activation",
+        )
         customer_history = self.client.get(reverse("rental_history"))
         self.assertContains(customer_history, "awaiting manual review")
         process_due_supplier_orders()
@@ -958,8 +969,8 @@ class ToolMarketplaceTests(TestCase):
 
         self.client.force_login(self.user)
         history = self.client.get(reverse("rental_history"))
-        self.assertContains(history, "Waiting")
-        self.assertContains(history, "waiting for supplier availability")
+        self.assertContains(history, "Processing")
+        self.assertContains(history, "You do not need to order again")
 
         self.client.force_login(self.platform_owner)
         manager_page = self.client.get(reverse("supplier_order_manager"))

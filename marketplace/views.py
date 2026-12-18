@@ -213,10 +213,11 @@ def rental_history(request):
             )
             order_target = f" for {customer_email}" if customer_email else ""
             details = (
-                f"Your {request_type}{order_target} is waiting for supplier "
-                "availability. We will update this order once processing resumes."
+                f"Your {request_type}{order_target} is processing while we restore "
+                "the service balance. You do not need to order again; we will "
+                "resubmit it and update your order once funds are available."
             )
-            status_label = "Waiting"
+            status_label = "Processing"
         elif (
             supplier_order
             and supplier_order.supplier.integration_type == Supplier.IntegrationType.MANUAL
@@ -315,6 +316,7 @@ def tool_catalog(request):
     supplier_offers = SupplierOffer.objects.filter(
         is_active=True,
         supplier__is_active=True,
+        supplier__integration_type=Supplier.IntegrationType.REST,
         offer_type__in=(
             SupplierOffer.OfferType.RENTAL,
             SupplierOffer.OfferType.ACTIVATION,

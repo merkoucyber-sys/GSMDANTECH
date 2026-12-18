@@ -173,7 +173,9 @@ class SupplierOffer(models.Model):
     @property
     def customer_delivery_label(self):
         if self.offer_type == self.OfferType.ACTIVATION:
-            return "Instant"
+            if self.supplier.integration_type == Supplier.IntegrationType.REST:
+                return "Instant"
+            return "Manual processing"
         if self.offer_type == self.OfferType.CREDITS:
             if "phoenix" in self.name.casefold():
                 return "Instant · 5–15 minutes"

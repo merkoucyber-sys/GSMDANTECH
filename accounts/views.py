@@ -44,6 +44,7 @@ def home(request):
         SupplierOffer.objects.filter(
             is_active=True,
             supplier__is_active=True,
+            supplier__integration_type=Supplier.IntegrationType.REST,
         ).select_related("supplier").order_by("-pk")
     )
     activation_offers = [

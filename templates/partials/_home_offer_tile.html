@@ -41,7 +41,7 @@
                         <label class="home-form-label" for="home-offer-email-{{ tile_section }}-{{ offer.id }}">Registered service email</label>
                         <input id="home-offer-email-{{ tile_section }}-{{ offer.id }}" class="home-service-email" type="email" name="customer_email" value="{{ request.user.email }}" maxlength="254" autocomplete="email" required>
                     {% elif offer.offer_type == "rental" %}
-                        <p class="home-rental-credentials-note">No email needed. FlashX will provide the rental login in your order history.</p>
+                        <p class="home-rental-credentials-note">No email needed. Rental login details will appear in your order history.</p>
                     {% endif %}
                     <button class="button button-small" type="submit">{% if offer.offer_type == "activation" %}Activate{% elif offer.offer_type == "rental" %}Rent now{% else %}Buy credits{% endif %}</button>
                 </form>

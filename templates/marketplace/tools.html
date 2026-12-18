@@ -76,7 +76,7 @@
                             <p class="tool-category-label">{{ offer.get_offer_type_display }} · {{ offer.customer_delivery_label }}</p>
                             <p class="tool-description">{{ offer.description }}</p>
                             {% if offer.offer_type == "rental" and offer.supplier.integration_type == "rest" %}
-                                <p class="tool-category-label">FlashX returns rental login details. No email required.</p>
+                                <p class="tool-category-label">Rental login details will appear in your order history. No email required.</p>
                             {% elif offer.requires_registered_email %}
                                 <p class="tool-category-label">Requires a registered service email</p>
                             {% endif %}
@@ -93,7 +93,7 @@
                         </article>
                         <dialog id="catalog-offer-{{ offer.id }}" class="order-detail-dialog catalog-order-dialog" aria-labelledby="catalog-offer-title-{{ offer.id }}">
                             <div class="order-detail-panel">
-                                <button class="order-detail-close" type="button" data-order-dialog-close aria-label="Close supplier order">×</button>
+                                <button class="order-detail-close" type="button" data-order-dialog-close aria-label="Close service order">×</button>
                                 <h2 id="catalog-offer-title-{{ offer.id }}">{{ offer.name }}</h2>
                                 <p class="order-detail-product">{{ offer.description }}</p>
                                 <div class="order-detail-amount">

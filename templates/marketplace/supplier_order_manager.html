@@ -41,7 +41,7 @@
         {% if supplier_balance_alert_count %}
             <div class="admin-alert warning" role="status">
                 {{ supplier_balance_alert_count }} supplier order{{ supplier_balance_alert_count|pluralize }} {{ supplier_balance_alert_count|pluralize:"is,are" }} waiting because the supplier account balance is insufficient.
-                Top up the supplier account, then retry each affected order here.
+                Add funds to the FlashX supplier account, then click “Retry after top-up” for each affected order. A successful API response automatically completes the activation; the customer will not be charged again.
             </div>
         {% endif %}
 
