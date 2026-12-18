@@ -123,11 +123,14 @@ def fail_supplier_order(
     order_id,
     reviewer=None,
     note="",
+    allow_queued=False,
     allow_submitting=False,
     provider_reference="",
 ):
     order = SupplierOrder.objects.select_for_update().get(pk=order_id)
     allowed_statuses = (SupplierOrder.Status.PROCESSING,)
+    if allow_queued:
+        allowed_statuses += (SupplierOrder.Status.QUEUED,)
     if allow_submitting:
         allowed_statuses += (SupplierOrder.Status.SUBMITTING,)
     if order.status not in allowed_statuses:

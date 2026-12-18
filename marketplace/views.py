@@ -318,7 +318,6 @@ def tool_catalog(request):
         supplier__is_active=True,
         supplier__integration_type=Supplier.IntegrationType.REST,
         offer_type__in=(
-            SupplierOffer.OfferType.RENTAL,
             SupplierOffer.OfferType.ACTIVATION,
             SupplierOffer.OfferType.CREDITS,
         ),
@@ -537,14 +536,21 @@ def supplier_order_manager(request):
         "offer",
         "reviewed_by",
     )
-    return render(request, "marketplace/supplier_order_manager.html", {
-        "open_orders": orders.filter(
-            status__in=(
-                SupplierOrder.Status.QUEUED,
-                SupplierOrder.Status.SUBMITTING,
-                SupplierOrder.Status.PROCESSING,
-            ),
+    current_time = timezone.now()
+    open_orders = orders.filter(
+        status__in=(
+            SupplierOrder.Status.QUEUED,
+            SupplierOrder.Status.SUBMITTING,
+            SupplierOrder.Status.PROCESSING,
         ),
+    )
+    return render(request, "marketplace/supplier_order_manager.html", {
+        "open_orders": open_orders,
+        "current_time": current_time,
+        "overdue_queued_count": open_orders.filter(
+            status=SupplierOrder.Status.QUEUED,
+            scheduled_at__lte=current_time,
+        ).count(),
         "recent_orders": orders.filter(
             status__in=(
                 SupplierOrder.Status.COMPLETED,
@@ -608,6 +614,27 @@ def review_supplier_order(request, order_id):
                 messages.success(request, "Supplier order marked failed and refunded.")
         else:
             messages.warning(request, "Only processing orders can be reviewed.")
+    elif action == "reject_queued":
+        if order.status != SupplierOrder.Status.QUEUED:
+            messages.warning(
+                request,
+                "Only queued orders can be rejected before supplier submission.",
+            )
+        elif fail_supplier_order(
+            order_id,
+            request.user,
+            note or "Rejected before supplier submission; customer refunded.",
+            allow_queued=True,
+        ):
+            messages.success(
+                request,
+                "Queued order rejected and customer refunded. It was not submitted to FlashX.",
+            )
+        else:
+            messages.warning(
+                request,
+                "This order is no longer queued and could not be cancelled.",
+            )
     elif action == "retry":
         if queue_supplier_order_retry(order_id):
             messages.success(

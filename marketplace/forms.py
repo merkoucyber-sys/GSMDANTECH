@@ -40,7 +40,7 @@ class ToolProductForm(forms.ModelForm):
         }
         help_texts = {
             "official_website": (
-                "Optional HTTPS link shown to signed-in customers in the Tools Library."
+                "Optional HTTPS target link shown as an Open tool button on customer tool cards."
             ),
             "rental_duration_value": (
                 "Enter the number for this tool's fixed rental term."

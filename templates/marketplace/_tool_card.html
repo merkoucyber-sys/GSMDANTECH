@@ -28,6 +28,9 @@
     </div>
     {% if tool.supports_credits %}<div class="owned-credits credit-catalog-info">{{ tool.credits_owned }} credits available</div>{% endif %}
     <div class="tool-card-actions">
+        {% if tool.official_website %}
+            <a class="action-button" href="{{ tool.official_website }}" target="_blank" rel="noopener noreferrer">Open tool</a>
+        {% endif %}
         {% if tool.is_rentable and not tool.is_server_service %}
             <span class="rental-total">Fixed rental: {{ tool.display_rental_price|floatformat:2 }} {{ tool.display_currency }} / {{ tool.rental_duration_display }}</span>
             {% if tool.available_account_count %}

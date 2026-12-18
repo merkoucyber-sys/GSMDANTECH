@@ -1214,6 +1214,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .home-account-list > a:hover { color: #007c78; background: #edf8f7; }
 .home-service-menu > div span { color: #849397; }
 .home-user-controls { flex: 0 0 auto; display: flex; align-items: center; gap: 9px; }
+.home-order-history-link { padding: 7px 9px; border: 1px solid rgba(255,255,255,.55); border-radius: 5px; color: #fff; font-size: 10px; font-weight: 800; white-space: nowrap; }
+.home-order-history-link:hover { color: #007c78; background: #fff; }
 .home-wallet-display { padding: 7px 9px; border: 1px solid rgba(255,255,255,.3); border-radius: 5px; color: #fff; font-family: Consolas, monospace; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .home-account-menu summary { min-height: 34px; padding: 3px 7px; border: 1px solid rgba(255,255,255,.3); border-radius: 6px; color: #fff; font-size: 10px; font-weight: 700; }
 .home-account-menu summary > span:nth-child(2) { display: grid; gap: 2px; }
@@ -1304,6 +1306,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     .home-nav-disabled,
     .home-service-menu summary { font-size: 7px; }
     .home-user-controls { gap: 4px; }
+    .home-order-history-link { padding: 5px; font-size: 7px; }
     .home-wallet-display { padding: 5px; font-size: 7px; }
     .home-account-menu summary { min-height: 28px; padding: 2px 4px; font-size: 7px; }
     .home-account-icon { width: 21px; height: 21px; font-size: 12px; }

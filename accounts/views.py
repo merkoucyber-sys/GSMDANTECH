@@ -45,16 +45,17 @@ def home(request):
             is_active=True,
             supplier__is_active=True,
             supplier__integration_type=Supplier.IntegrationType.REST,
+            offer_type__in=(
+                SupplierOffer.OfferType.ACTIVATION,
+                SupplierOffer.OfferType.CREDITS,
+            ),
         ).select_related("supplier").order_by("-pk")
     )
     activation_offers = [
         offer for offer in supplier_offers
         if offer.offer_type != SupplierOffer.OfferType.RENTAL
     ]
-    rental_offers = [
-        offer for offer in supplier_offers
-        if offer.offer_type == SupplierOffer.OfferType.RENTAL
-    ]
+    rental_offers = []
     for offer in supplier_offers:
         offer.display_price = convert_usdt(offer.price, display_currency)
 

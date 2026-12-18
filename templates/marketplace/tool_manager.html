@@ -59,7 +59,7 @@
                     <button class="button button-small" type="submit">{{ submit_label }}</button>
                     {% if editing_tool %}<a class="action-button" href="{% url 'tool_product_manager' %}">Cancel</a>{% endif %}
                 </div>
-                {% if not editing_tool %}<p class="demo-note">Use the “Server Services” category for activation/credit offers. To rent tools you own, enable rentals and add available credentials under Tool accounts; rental orders stay unavailable until an account is in stock. Add an HTTPS official website to make it available in the signed-in customer Tools Library.</p>{% endif %}
+                {% if not editing_tool %}<p class="demo-note">Use the “Server Services” category for activation/credit offers. To rent tools you own, enable rentals and add available credentials under Tool accounts; rental orders stay unavailable until an account is in stock. Add an HTTPS official website to show an “Open tool” link on the customer tool card.</p>{% endif %}
             </form>
         </section>
 

@@ -38,14 +38,24 @@
             {% for message in messages %}<div class="admin-alert {{ message.tags }}">{{ message }}</div>{% endfor %}
         {% endif %}
 
+        <div class="demo-note">
+            <strong>Automatic API order process:</strong> At the scheduled time, the background worker submits the order to FlashX. If FlashX has enough funds and confirms success, the order completes automatically. If FlashX reports insufficient funds, the order stays in Processing; add funds to your FlashX supplier account, then use <strong>Retry after top-up</strong>. The customer is not charged twice. Confirmed supplier failures are refunded automatically.
+        </div>
+
+        {% if overdue_queued_count %}
+            <div class="admin-alert warning" role="status">
+                There are {{ overdue_queued_count }} queued order{{ overdue_queued_count|pluralize }} past the scheduled submit time. The background worker may be stopped or connected to a different database. Check the worker service before retrying or placing another order.
+            </div>
+        {% endif %}
+
         {% if supplier_balance_alert_count %}
             <div class="admin-alert warning" role="status">
-                {{ supplier_balance_alert_count }} supplier order{{ supplier_balance_alert_count|pluralize }} {{ supplier_balance_alert_count|pluralize:"is,are" }} waiting because the supplier account balance is insufficient.
+                {{ supplier_balance_alert_count }} supplier order{{ supplier_balance_alert_count|pluralize }} {{ supplier_balance_alert_count|pluralize:"is,are" }} waiting because your FlashX supplier account balance is insufficient.
                 Add funds to the FlashX supplier account, then click “Retry after top-up” for each affected order. A successful API response automatically completes the activation; the customer will not be charged again.
             </div>
         {% endif %}
 
-        <p class="demo-note">API orders are submitted after the 2–5 minute checkout delay. Confirmed successes complete automatically and confirmed failures are refunded automatically. Manual orders and unclear supplier responses remain here for review.</p>
+        <p class="demo-note">“Submitting” means the worker is calling FlashX. “Processing” means the order is waiting for a confirmed result; read its status message below. An insufficient-balance alert means FlashX needs more funds before the order can continue. Unclear responses remain here for staff review.</p>
 
         <section class="panel transactions-panel">
             <div class="panel-heading">
@@ -64,7 +74,16 @@
                                 <td>{{ order.transaction.amount }} USDT</td>
                                 <td>
                                     <span class="order-status-pill process-pending">{{ order.get_status_display }}</span>
-                                    {% if order.status == "queued" %}<br><small>Submit after {{ order.scheduled_at|date:"H:i:s" }}</small>{% endif %}
+                                    {% if order.status == "queued" %}
+                                        {% if order.scheduled_at <= current_time %}
+                                            <br><strong>Overdue — worker has not submitted this order.</strong>
+                                            <br><small>Check the worker is running against this database.</small>
+                                        {% else %}
+                                            <br><small>Automatic submission scheduled for {{ order.scheduled_at|date:"H:i:s" }}</small>
+                                        {% endif %}
+                                    {% elif order.status == "submitting" %}
+                                        <br><small>Worker is submitting this order to FlashX.</small>
+                                    {% endif %}
                                     {% if order.supplier_balance_insufficient %}
                                         <br><strong>Supplier balance insufficient</strong>
                                         <br><small>{{ order.status_message }}</small>
@@ -74,6 +93,14 @@
                                 </td>
                                 <td>{{ order.provider_reference|default:"—" }}</td>
                                 <td class="table-actions">
+                                    {% if order.status == "queued" %}
+                                        <form method="post" action="{% url 'review_supplier_order' order.id %}" data-confirm="Reject this queued order and refund the customer? It has not been submitted to FlashX.">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="reject_queued">
+                                            <input type="text" name="review_note" maxlength="255" placeholder="Rejection reason (optional)" aria-label="Queued order rejection reason">
+                                            <button class="action-button danger" type="submit">Reject &amp; refund</button>
+                                        </form>
+                                    {% endif %}
                                     {% if order.supplier_balance_insufficient %}
                                         <form method="post" action="{% url 'review_supplier_order' order.id %}" data-confirm="Retry this supplier order only after topping up the supplier account? The customer will not be charged again.">
                                             {% csrf_token %}

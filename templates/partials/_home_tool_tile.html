@@ -45,6 +45,9 @@
             {% endif %}
         </div>
         <div class="home-product-actions">
+            {% if tool.official_website %}
+                <a class="button button-small" href="{{ tool.official_website }}" target="_blank" rel="noopener noreferrer">Open tool</a>
+            {% endif %}
             {% if request.user.is_authenticated %}
                 {% if tool.is_rentable and not tool.is_server_service %}
                     {% if tool.available_account_count %}
