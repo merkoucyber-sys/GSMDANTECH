@@ -33,3 +33,35 @@ def low_balance_prompt(request):
         },
         "low_balance_payment_methods": AddFundsForm().fields["provider"].choices,
     }
+
+
+def admin_notification_counts(request):
+    if not request.user.is_authenticated or not request.user.is_staff:
+        return {}
+
+    from marketplace.models import SupplierOrder
+    from .models import ManualDepositClaim, Payment
+
+    incoming_orders = SupplierOrder.objects.filter(
+        status__in=(
+            SupplierOrder.Status.QUEUED,
+            SupplierOrder.Status.SUBMITTING,
+            SupplierOrder.Status.PROCESSING,
+        )
+    ).count()
+    insufficient_orders = SupplierOrder.objects.filter(
+        status=SupplierOrder.Status.PROCESSING,
+        status_message__startswith=SupplierOrder.SUPPLIER_BALANCE_INSUFFICIENT_PREFIX,
+    ).count()
+    pending_manual_topups = ManualDepositClaim.objects.filter(
+        status=ManualDepositClaim.Status.PENDING,
+    ).count()
+    pending_payments = Payment.objects.filter(
+        status__in=(Payment.Status.PENDING, Payment.Status.VERIFYING),
+    ).count()
+
+    return {
+        "admin_incoming_order_count": incoming_orders,
+        "admin_insufficient_order_count": insufficient_orders,
+        "admin_topup_count": pending_manual_topups + pending_payments,
+    }

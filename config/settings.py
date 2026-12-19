@@ -132,6 +132,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'wallet.context_processors.low_balance_prompt',
+                'wallet.context_processors.admin_notification_counts',
             ],
         },
     },

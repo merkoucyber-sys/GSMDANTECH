@@ -1,4 +1,26 @@
 <a class="header-action" href="{% url 'rental_history' %}">Order History</a>
+{% if request.user.is_staff %}
+<details class="admin-header-notices">
+    <summary aria-label="Admin notifications" class="{% if admin_incoming_order_count or admin_insufficient_order_count or admin_topup_count %}has-alerts{% endif %}">
+        <span class="admin-notice-dot" aria-hidden="true"></span>
+        <span>Alerts</span>
+        {% if admin_incoming_order_count or admin_insufficient_order_count or admin_topup_count %}
+            <strong>{{ admin_incoming_order_count|add:admin_insufficient_order_count|add:admin_topup_count }}</strong>
+        {% endif %}
+    </summary>
+    <div class="admin-notice-list">
+        <a href="{% url 'supplier_order_manager' %}">
+            <span>Incoming orders</span><strong>{{ admin_incoming_order_count }}</strong>
+        </a>
+        <a href="{% url 'supplier_order_manager' %}">
+            <span>Insufficient supplier funds</span><strong>{{ admin_insufficient_order_count }}</strong>
+        </a>
+        <a href="{% url 'manual_deposit_manager' %}">
+            <span>Top-up requests</span><strong>{{ admin_topup_count }}</strong>
+        </a>
+    </div>
+</details>
+{% endif %}
 <details class="nav-tool-menu catalog-order-menu">
     <summary aria-label="Place an order"><span class="order-menu-label">Place an order</span><span aria-hidden="true">⌄</span></summary>
     <div class="nav-tool-list">

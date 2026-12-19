@@ -8,6 +8,7 @@ from django.contrib.messages import get_messages
 from django.core.exceptions import ImproperlyConfigured
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import (
     ExchangeRate,
@@ -26,6 +27,7 @@ from .payments import (
     verify_binance,
 )
 from .services import record_platform_sale
+from marketplace.models import Supplier, SupplierOffer, SupplierOrder
 
 
 class PlatformSaleAccountingTests(TestCase):
@@ -742,6 +744,59 @@ class ManualDepositClaimTests(TestCase):
             paypal_email="payments@example.com",
             binance_pay_id="987654321",
         )
+
+    def test_staff_header_shows_incoming_supplier_orders_and_topups(self):
+        claim = ManualDepositClaim.objects.create(
+            wallet=self.wallet,
+            method=ManualDepositClaim.Method.MPESA,
+            amount=Decimal("25.00"),
+            transaction_reference="MPESA-HEADER-001",
+        )
+        supplier = Supplier.objects.create(
+            name="Header supplier",
+            integration_type=Supplier.IntegrationType.REST,
+        )
+        offer = SupplierOffer.objects.create(
+            supplier=supplier,
+            name="Header activation",
+            offer_type=SupplierOffer.OfferType.ACTIVATION,
+            duration="1 year",
+            description="Header activation test",
+            service_id="900001",
+            price=Decimal("5.00"),
+        )
+        supplier_transaction = Transaction.objects.create(
+            wallet=self.wallet,
+            transaction_type=Transaction.Type.ACTIVATION,
+            amount=Decimal("5.00"),
+            status=Transaction.Status.PENDING,
+            description=offer.name,
+            reference="SUP-HEADER-001",
+            customer_email=self.user.email,
+        )
+        SupplierOrder.objects.create(
+            transaction=supplier_transaction,
+            supplier=supplier,
+            offer=offer,
+            status=SupplierOrder.Status.PROCESSING,
+            scheduled_at=timezone.now(),
+            status_message=(
+                SupplierOrder.SUPPLIER_BALANCE_INSUFFICIENT_PREFIX
+                + " insufficient balance"
+            ),
+        )
+
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("admin_dashboard"))
+        self.assertContains(response, "Incoming orders")
+        self.assertContains(response, "Insufficient supplier funds")
+        self.assertContains(response, "Top-up requests")
+        self.assertContains(response, "admin-header-notices")
+
+        self.client.force_login(self.user)
+        customer_response = self.client.get(reverse("dashboard"))
+        self.assertNotContains(customer_response, "admin-header-notices")
+
 
     def test_staff_can_configure_details_displayed_on_customer_wallet(self):
         self.client.force_login(self.staff)

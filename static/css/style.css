@@ -81,6 +81,17 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .nav-order-disabled { display: flex; align-items: center; justify-content: space-between; padding: 11px 10px; color: #9298a8; font-size: 12px; }
 .nav-order-disabled small { color: #a0a6b4; font-size: 9px; font-weight: 700; text-transform: uppercase; }
 .catalog-header-actions { display: flex; align-items: center; gap: 16px; }
+.admin-header-notices { position: relative; }
+.admin-header-notices summary { min-height: 38px; padding: 8px 10px; display: flex; align-items: center; gap: 7px; border: 1px solid #ffd0d6; border-radius: 8px; background: #fff1f3; color: #a33e52; cursor: pointer; font-size: 12px; font-weight: 800; list-style: none; }
+.admin-header-notices summary:not(.has-alerts) { border-color: #d2e1d5; background: #f3faf4; color: #365b40; }
+.admin-header-notices summary:not(.has-alerts) .admin-notice-dot { display: none; }
+.admin-header-notices summary::-webkit-details-marker { display: none; }
+.admin-header-notices summary > strong { min-width: 20px; height: 20px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 999px; background: #b9324c; color: white; font-size: 10px; }
+.admin-notice-dot { width: 8px; height: 8px; border-radius: 50%; background: #b9324c; box-shadow: 0 0 0 3px #ffd8dd; }
+.admin-notice-list { position: absolute; z-index: 40; top: calc(100% + 8px); right: 0; width: 280px; padding: 7px; border: 1px solid #f2c4cb; border-radius: 10px; background: white; box-shadow: 0 16px 40px rgba(95,35,48,.16); }
+.admin-notice-list a { min-height: 42px; padding: 9px 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 7px; color: #7d3342; font-size: 12px; font-weight: 700; }
+.admin-notice-list a:hover { background: #fff1f3; }
+.admin-notice-list strong { min-width: 24px; height: 24px; display: inline-grid; place-items: center; border-radius: 999px; background: #fff1f3; color: #b9324c; }
 .catalog-order-menu summary { padding: 10px 12px; border: 1px solid #d2e1d5; border-radius: 8px; color: #365b40; background: #f3faf4; cursor: pointer; font-size: 12px; font-weight: 700; list-style: none; }
 .catalog-order-menu summary::-webkit-details-marker { display: none; }
 .catalog-order-menu summary:hover, .catalog-order-menu[open] summary { border-color: #8dbb96; color: #2f6d48; }
