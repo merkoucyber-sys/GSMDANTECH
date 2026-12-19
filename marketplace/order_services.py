@@ -310,6 +310,15 @@ def _process_claimed_supplier_order(order_id):
     )
 
 
+def submit_supplier_order_now(order_id):
+    order = SupplierOrder.objects.get(pk=order_id)
+    if order.status != SupplierOrder.Status.SUBMITTING:
+        raise ValueError("Only submitting supplier orders can be sent to the API.")
+    _process_claimed_supplier_order(order_id)
+    order.refresh_from_db()
+    return order
+
+
 def process_due_supplier_orders(batch_size=25):
     now = timezone.now()
     SupplierOrder.objects.filter(

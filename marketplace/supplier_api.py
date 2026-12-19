@@ -2,6 +2,7 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -70,6 +71,50 @@ def test_flashx_connection(supplier):
     base_url = supplier.api_base_url.rstrip("/")
     _request_json(f"{base_url}/balance", api_key)
     _request_json(f"{base_url}/catalog", api_key)
+
+
+def fetch_flashx_balance(supplier):
+    api_key = supplier.get_api_credentials().strip()
+    if not api_key:
+        raise SupplierConnectionError("No API key is configured for this supplier.")
+
+    parsed_url = urlsplit(supplier.api_base_url)
+    if parsed_url.scheme != "https" or not parsed_url.netloc:
+        raise SupplierConnectionError("Supplier API URL must use HTTPS.")
+
+    payload = _request_json(
+        f"{supplier.api_base_url.rstrip('/')}/balance",
+        api_key,
+    )
+    if not isinstance(payload, dict):
+        raise SupplierConnectionError(
+            "Supplier balance endpoint returned an unexpected response."
+        )
+    raw_balance = (
+        payload.get("balance")
+        or payload.get("available_balance")
+        or payload.get("credits")
+        or payload.get("credit")
+        or payload.get("data")
+    )
+    if isinstance(raw_balance, dict):
+        raw_balance = (
+            raw_balance.get("balance")
+            or raw_balance.get("available_balance")
+            or raw_balance.get("credits")
+            or raw_balance.get("credit")
+        )
+    try:
+        balance = Decimal(str(raw_balance))
+    except (InvalidOperation, TypeError, ValueError):
+        raise SupplierConnectionError(
+            "Supplier balance endpoint did not return a numeric balance."
+        )
+    if not balance.is_finite():
+        raise SupplierConnectionError(
+            "Supplier balance endpoint returned an invalid balance."
+        )
+    return balance
 
 
 def fetch_flashx_catalog(supplier):

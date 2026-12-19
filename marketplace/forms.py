@@ -252,6 +252,18 @@ class SupplierOfferCreateForm(forms.ModelForm):
     def clean(self):
         cleaned_data = super().clean()
         supplier = cleaned_data.get("supplier")
+        offer_type = cleaned_data.get("offer_type")
+        if (
+            supplier
+            and supplier.integration_type == Supplier.IntegrationType.MANUAL
+            and offer_type in (
+                SupplierOffer.OfferType.ACTIVATION,
+                SupplierOffer.OfferType.CREDITS,
+            )
+        ):
+            raise forms.ValidationError(
+                "Activations and credits must use a REST supplier connected to the API."
+            )
         if (
             supplier
             and supplier.integration_type == Supplier.IntegrationType.REST

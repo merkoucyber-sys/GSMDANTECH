@@ -1,7 +1,5 @@
-import random
 import secrets
 from decimal import Decimal
-from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
@@ -42,12 +40,14 @@ from .services import (
 )
 from .supplier_api import (
     SupplierConnectionError,
+    fetch_flashx_balance,
     test_flashx_connection,
 )
 from .order_services import (
     complete_supplier_order,
     fail_supplier_order,
     queue_supplier_order_retry,
+    submit_supplier_order_now,
 )
 from wallet.models import Transaction, Wallet
 from wallet.currencies import convert_usdt, exchange_rate_for
@@ -243,10 +243,7 @@ def rental_history(request):
                 )
             )
             order_target = f" for {customer_email}" if customer_email else ""
-            details = (
-                f"Your {request_type}{order_target} is awaiting manual review. "
-                "Staff will update its status after checking with the distributor."
-            )
+            details = f"Your {request_type}{order_target} is awaiting processing."
         elif supplier_order and supplier_order.status == SupplierOrder.Status.SUBMITTING:
             order_target = f" for {customer_email}" if customer_email else ""
             details = f"Your order{order_target} is being submitted to the supplier."
@@ -291,15 +288,7 @@ def rental_history(request):
             "rental_login_password": rental_login_password,
             "rental_login_expires_at": rental_login_expires_at,
             "supplier_order": supplier_order,
-            "cancellable": bool(
-                supplier_order
-                and order.status == Transaction.Status.PENDING
-                and supplier_order.status in (
-                    SupplierOrder.Status.QUEUED,
-                    SupplierOrder.Status.SUBMITTING,
-                    SupplierOrder.Status.PROCESSING,
-                )
-            ),
+            "cancellable": False,
         })
     activities.sort(key=lambda activity: activity["created_at"], reverse=True)
     return render(request, "marketplace/rental_history.html", {
@@ -551,10 +540,25 @@ def _supplier_form_view(request, supplier=None):
     else:
         form = SupplierForm(instance=supplier)
 
+    suppliers = Supplier.objects.prefetch_related("products")
+    for configured_supplier in suppliers:
+        configured_supplier.display_balance = None
+        if (
+            configured_supplier.is_active
+            and configured_supplier.integration_type == Supplier.IntegrationType.REST
+            and configured_supplier.has_api_credentials
+        ):
+            try:
+                configured_supplier.display_balance = fetch_flashx_balance(
+                    configured_supplier,
+                )
+            except (ImproperlyConfigured, SupplierConnectionError):
+                configured_supplier.display_balance = None
+
     return render(request, "marketplace/supplier_manager.html", {
         "form": form,
         "editing_supplier": supplier,
-        "suppliers": Supplier.objects.prefetch_related("products"),
+        "suppliers": suppliers,
     })
 
 
@@ -574,9 +578,22 @@ def supplier_order_manager(request):
             SupplierOrder.Status.PROCESSING,
         ),
     )
+    supplier_balances = {}
+    for supplier in Supplier.objects.filter(
+        pk__in=open_orders.values_list("supplier_id", flat=True).distinct(),
+        integration_type=Supplier.IntegrationType.REST,
+        is_active=True,
+    ):
+        try:
+            supplier_balances[supplier.pk] = fetch_flashx_balance(supplier)
+        except (ImproperlyConfigured, SupplierConnectionError):
+            supplier_balances[supplier.pk] = None
+    for order in open_orders:
+        order.supplier.display_balance = supplier_balances.get(order.supplier_id)
     return render(request, "marketplace/supplier_order_manager.html", {
         "open_orders": open_orders,
         "current_time": current_time,
+        "supplier_balances": supplier_balances,
         "overdue_queued_count": open_orders.filter(
             status=SupplierOrder.Status.QUEUED,
             scheduled_at__lte=current_time,
@@ -596,7 +613,7 @@ def supplier_order_manager(request):
     })
 
 
-@login_required
+@user_passes_test(lambda user: user.is_active and user.is_staff, login_url="login")
 @require_POST
 @transaction.atomic
 def cancel_supplier_order(request, order_id):
@@ -1068,7 +1085,6 @@ def rental_access(request, rental_id):
 
 @login_required
 @require_POST
-@transaction.atomic
 def buy_supplier_offer(request, offer_id):
     offer = get_object_or_404(
         SupplierOffer.objects.select_related("supplier"),
@@ -1090,79 +1106,75 @@ def buy_supplier_offer(request, offer_id):
         messages.error(request, "This supplier offer has an invalid price.")
         return _action_redirect(request)
 
-    wallet, _ = Wallet.objects.select_for_update().get_or_create(user=request.user)
-    if wallet.balance < amount:
-        _prompt_for_wallet_top_up(request, offer.name, amount)
-        return _action_redirect(request)
-
-    reference = f"SUP-{secrets.token_hex(8).upper()}"
-    wallet.balance -= amount
-    wallet.save(update_fields=["balance", "updated_at"])
-    supplier_transaction = Transaction.objects.create(
-        wallet=wallet,
-        transaction_type=(
-            Transaction.Type.ACTIVATION
-            if offer.offer_type == SupplierOffer.OfferType.ACTIVATION
-            else (
-                Transaction.Type.RENTAL
-                if offer.offer_type == SupplierOffer.OfferType.RENTAL
-                else Transaction.Type.CREDITS
-            )
-        ),
-        amount=amount,
-        status=Transaction.Status.PENDING,
-        description=offer.name,
-        reference=reference,
-        customer_email=customer_email,
-    )
     manual_fulfillment = (
         offer.supplier.integration_type == Supplier.IntegrationType.MANUAL
     )
     is_activation = offer.offer_type == SupplierOffer.OfferType.ACTIVATION
-    SupplierOrder.objects.create(
-        transaction=supplier_transaction,
-        supplier=offer.supplier,
-        offer=offer,
-        status=(
-            SupplierOrder.Status.PROCESSING
-            if manual_fulfillment
-            else SupplierOrder.Status.QUEUED
-        ),
-        scheduled_at=(
-            timezone.now()
-            if (
-                manual_fulfillment
-                or offer.offer_type in (
-                    SupplierOffer.OfferType.ACTIVATION,
-                    SupplierOffer.OfferType.RENTAL,
+    if manual_fulfillment and is_activation:
+        messages.error(
+            request,
+            "This activation is not connected to the FlashX API and cannot be submitted.",
+        )
+        return _action_redirect(request)
+    if manual_fulfillment and offer.offer_type == SupplierOffer.OfferType.CREDITS:
+        messages.error(
+            request,
+            "This credit offer is not connected to the FlashX API and cannot be submitted.",
+        )
+        return _action_redirect(request)
+    submitted_at = timezone.now()
+    with transaction.atomic():
+        wallet, _ = Wallet.objects.select_for_update().get_or_create(user=request.user)
+        if wallet.balance < amount:
+            _prompt_for_wallet_top_up(request, offer.name, amount)
+            return _action_redirect(request)
+
+        reference = f"SUP-{secrets.token_hex(8).upper()}"
+        wallet.balance -= amount
+        wallet.save(update_fields=["balance", "updated_at"])
+        supplier_transaction = Transaction.objects.create(
+            wallet=wallet,
+            transaction_type=(
+                Transaction.Type.ACTIVATION
+                if is_activation
+                else (
+                    Transaction.Type.RENTAL
+                    if offer.offer_type == SupplierOffer.OfferType.RENTAL
+                    else Transaction.Type.CREDITS
                 )
-            )
-            else timezone.now() + timedelta(
-                seconds=random.randint(300, 900)
-            )
-        ),
-        status_message=(
-            "Awaiting manual fulfillment by staff."
-            if manual_fulfillment
-            else ""
-        ),
-    )
+            ),
+            amount=amount,
+            status=Transaction.Status.PENDING,
+            description=offer.name,
+            reference=reference,
+            customer_email=customer_email,
+        )
+        supplier_order = SupplierOrder.objects.create(
+            transaction=supplier_transaction,
+            supplier=offer.supplier,
+            offer=offer,
+            status=(
+                SupplierOrder.Status.PROCESSING
+                if manual_fulfillment
+                else SupplierOrder.Status.SUBMITTING
+            ),
+            scheduled_at=submitted_at,
+            submitted_at=None if manual_fulfillment else submitted_at,
+            status_message=(
+                "Awaiting manual fulfillment by staff."
+                if manual_fulfillment
+                else "Submitting order directly to the supplier API."
+            ),
+        )
     if manual_fulfillment:
-        request_type = (
-            "activation request"
-            if is_activation
-            else (
-                "rental request"
-                if offer.offer_type == SupplierOffer.OfferType.RENTAL
-                else "credit order"
-            )
-        )
-        order_target = f" for {customer_email}" if customer_email else ""
+        message_level = messages.INFO
         message = (
-            f"Your {request_type}{order_target} was sent for manual review. "
-            "Staff will update your order after checking with the distributor."
+            f"Your rental request for {customer_email or 'the account'} "
+            "is awaiting fulfillment."
         )
+        message_status = "order-pending"
     else:
+        supplier_order = submit_supplier_order_now(supplier_order.pk)
         request_type = (
             "activation"
             if is_activation
@@ -1173,36 +1185,61 @@ def buy_supplier_offer(request, offer_id):
             )
         )
         order_target = f" for {customer_email}" if customer_email else ""
-        if is_activation:
-            delivery_message = "It will be activated instantly."
-        elif offer.offer_type == SupplierOffer.OfferType.RENTAL:
-            delivery_message = (
-                "It is queued for immediate submission to the supplier API. "
-                "Rental details will appear in your order history after confirmation."
+        if supplier_order.status == SupplierOrder.Status.COMPLETED:
+            message_level = messages.SUCCESS
+            if offer.offer_type == SupplierOffer.OfferType.RENTAL:
+                message = (
+                    "Your rental is ready. View order history for the login details."
+                )
+            else:
+                message = (
+                    f"Your {request_type}{order_target} was completed by FlashX."
+                )
+            message_status = "order-completed"
+        elif supplier_order.status == SupplierOrder.Status.FAILED:
+            message_level = messages.ERROR
+            message = (
+                f"FlashX could not complete your {request_type}{order_target}; "
+                "the payment was refunded. Check order history for details."
             )
-        elif offer.offer_type == SupplierOffer.OfferType.CREDITS:
-            delivery_message = "Please allow 5–15 minutes for processing."
+            message_status = "order-failed"
+        elif supplier_order.supplier_balance_insufficient:
+            message_level = messages.WARNING
+            message = (
+                "Your order is waiting for FlashX account funds. It will be retried "
+                "after staff top up the supplier balance; do not order again."
+            )
+            message_status = "order-pending"
         else:
-            delivery_message = "Please allow a few minutes for processing."
-        message = (
-            f"Your {request_type}{order_target} has been queued. "
-            f"{delivery_message} Refresh order history for updates."
+            message_level = messages.INFO
+            message = (
+                f"Your {request_type}{order_target} is awaiting a confirmed FlashX "
+                "result. Check order history before ordering again."
+            )
+            message_status = "order-pending"
+
+    order_feedback_tag = (
+        "order-failed"
+        if message_status == "order-failed"
+        else "order-success"
+    )
+    order_type_tag = (
+        "activation-order"
+        if is_activation
+        else (
+            "rental-order"
+            if offer.offer_type == SupplierOffer.OfferType.RENTAL
+            else "credit-order"
         )
-    messages.info(
+    )
+    messages.add_message(
         request,
+        message_level,
         message,
         extra_tags=" ".join((
-            "order-success",
-            (
-                "activation-order-success"
-                if is_activation
-                else (
-                    "rental-order-success"
-                    if offer.offer_type == SupplierOffer.OfferType.RENTAL
-                    else "credit-order-success"
-                )
-            ),
-            "order-pending",
+            order_feedback_tag,
+            order_type_tag,
+            message_status,
         )),
     )
     return _action_redirect(request)

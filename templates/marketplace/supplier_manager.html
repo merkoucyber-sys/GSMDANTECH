@@ -67,7 +67,7 @@
             </div>
             <div class="table-scroll">
                 <table class="admin-table">
-                    <thead><tr><th>Supplier</th><th>Type</th><th>API URL</th><th>Products mapped</th><th>Credentials</th><th>Action</th></tr></thead>
+                    <thead><tr><th>Supplier</th><th>Type</th><th>API URL</th><th>Products mapped</th><th>Credentials</th><th>FlashX balance</th><th>Action</th></tr></thead>
                     <tbody>
                         {% for supplier in suppliers %}
                             <tr>
@@ -76,6 +76,13 @@
                                 <td>{{ supplier.api_base_url|default:"—" }}</td>
                                 <td>{{ supplier.products.count }}</td>
                                 <td>{% if supplier.has_api_credentials %}Encrypted and stored{% else %}Not set{% endif %}</td>
+                                <td>
+                                    {% if supplier.integration_type == "rest" %}
+                                        {% if supplier.display_balance is not None %}{{ supplier.display_balance|floatformat:2 }} credits{% else %}Unavailable{% endif %}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
                                 <td class="table-actions">
                                     <a class="action-button" href="{% url 'edit_supplier' supplier.id %}">Edit</a>
                                     {% if supplier.integration_type == "rest" %}

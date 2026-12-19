@@ -685,18 +685,13 @@ class ToolMarketplaceTests(TestCase):
             follow=True,
         )
 
-        self.assertContains(response, "Your rental has been queued")
-        self.assertContains(response, "queued for immediate submission to the supplier API")
+        self.assertContains(response, "Your rental is ready")
         rental_payment = self.wallet.transactions.get(
             transaction_type=Transaction.Type.RENTAL,
         )
         self.assertEqual(rental_payment.customer_email, "")
         supplier_order = SupplierOrder.objects.get(transaction=rental_payment)
-        self.assertEqual(supplier_order.status, SupplierOrder.Status.QUEUED)
-        self.assertLessEqual(supplier_order.scheduled_at, timezone.now())
-        supplier_order.scheduled_at = timezone.now() - timedelta(seconds=1)
-        supplier_order.save(update_fields=["scheduled_at"])
-        process_due_supplier_orders()
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.COMPLETED)
 
         place_order.assert_called_once_with(
             offer.supplier,
@@ -857,26 +852,17 @@ class ToolMarketplaceTests(TestCase):
         )
 
         self.assertEqual(response.redirect_chain, [(reverse("tool_catalog"), 302)])
-        self.assertContains(response, ">Processing</h2>")
         self.assertContains(response, "flashx-user@example.com")
-        self.assertContains(response, "It will be activated instantly")
-        self.assertFalse(opener.open.called)
+        self.assertContains(response, "was completed by FlashX")
+        self.assertTrue(opener.open.called)
 
         order = self.wallet.transactions.get(
             transaction_type=Transaction.Type.ACTIVATION,
         )
         supplier_order = SupplierOrder.objects.get(transaction=order)
-        delay = (supplier_order.scheduled_at - order.created_at).total_seconds()
-        self.assertGreaterEqual(delay, 0)
-        self.assertLessEqual(delay, 60)
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("5.00"))
 
-        supplier_order.scheduled_at = timezone.now() - timedelta(seconds=1)
-        supplier_order.save(update_fields=["scheduled_at"])
-        process_due_supplier_orders()
-
-        self.assertContains(response, "View order history")
         request = opener.open.call_args.args[0]
         self.assertEqual(request.full_url, "https://api.flashxpro.com/api/v1/orders")
         self.assertEqual(request.get_method(), "POST")
@@ -913,17 +899,18 @@ class ToolMarketplaceTests(TestCase):
             message="The supplier rejected the activation.",
         )
 
-        self.client.post(
+        response = self.client.post(
             reverse("buy_supplier_offer", args=[offer.pk]),
             {"customer_email": "failed-customer@example.com"},
+            follow=True,
         )
+        self.assertContains(response, "the payment was refunded")
+        self.assertNotContains(response, ">Success</h2>")
         activation = self.wallet.transactions.get(
             transaction_type=Transaction.Type.ACTIVATION,
         )
         supplier_order = SupplierOrder.objects.get(transaction=activation)
-        supplier_order.scheduled_at = timezone.now() - timedelta(seconds=1)
-        supplier_order.save(update_fields=["scheduled_at"])
-        process_due_supplier_orders()
+        place_order.assert_called_once()
 
         activation.refresh_from_db()
         supplier_order.refresh_from_db()
@@ -966,10 +953,6 @@ class ToolMarketplaceTests(TestCase):
             transaction_type=Transaction.Type.ACTIVATION,
         )
         supplier_order = SupplierOrder.objects.get(transaction=activation)
-        supplier_order.scheduled_at = timezone.now() - timedelta(seconds=1)
-        supplier_order.save(update_fields=["scheduled_at"])
-        process_due_supplier_orders()
-
         supplier_order.refresh_from_db()
         activation.refresh_from_db()
         self.assertTrue(supplier_order.supplier_balance_insufficient)
@@ -1094,7 +1077,7 @@ class ToolMarketplaceTests(TestCase):
             ).exists()
         )
 
-    def test_customer_can_cancel_processing_supplier_order_and_refund(self):
+    def test_customer_cannot_cancel_processing_supplier_order(self):
         offer = SupplierOffer.objects.get(service_id="100020")
         order_amount = Decimal("2.00")
         self.wallet.balance = Decimal("10.00")
@@ -1117,7 +1100,7 @@ class ToolMarketplaceTests(TestCase):
         )
 
         history = self.client.get(reverse("rental_history"))
-        self.assertContains(history, "Cancel order &amp; refund")
+        self.assertNotContains(history, "Cancel order")
 
         self.wallet.balance = wallet_before
         self.wallet.save(update_fields=["balance"])
@@ -1129,11 +1112,10 @@ class ToolMarketplaceTests(TestCase):
         supplier_order.refresh_from_db()
         activation.refresh_from_db()
         self.wallet.refresh_from_db()
-        self.assertRedirects(response, reverse("rental_history"))
-        self.assertContains(response, "Order cancelled and the payment returned")
-        self.assertEqual(supplier_order.status, SupplierOrder.Status.FAILED)
-        self.assertEqual(activation.status, Transaction.Status.FAILED)
-        self.assertEqual(self.wallet.balance, Decimal("10.00"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.PROCESSING)
+        self.assertEqual(activation.status, Transaction.Status.PENDING)
+        self.assertEqual(self.wallet.balance, wallet_before)
 
     def test_admin_can_manually_complete_any_open_activation(self):
         offer = SupplierOffer.objects.get(service_id="100020")
@@ -1265,32 +1247,24 @@ class ToolMarketplaceTests(TestCase):
             follow=True,
         )
 
-        self.assertContains(response, ">Processing</h2>")
+        self.assertContains(response, ">Success</h2>")
         self.assertContains(
             response,
             "credit-user@example.com",
         )
         order = self.wallet.transactions.get(transaction_type=Transaction.Type.CREDITS)
         supplier_order = SupplierOrder.objects.get(transaction=order)
-        supplier_order.scheduled_at = timezone.now() - timedelta(seconds=1)
-        supplier_order.save(update_fields=["scheduled_at"])
-        process_due_supplier_orders()
-
-        self.assertContains(response, "View order history")
         order.refresh_from_db()
-        self.assertEqual(order.status, Transaction.Status.PENDING)
+        supplier_order.refresh_from_db()
+        self.assertEqual(order.status, Transaction.Status.COMPLETED)
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.COMPLETED)
         self.assertEqual(order.customer_email, "credit-user@example.com")
-        history = self.client.get(reverse("rental_history"))
-        self.assertContains(history, "Your order for credit-user@example.com is still processing.")
-        self.client.force_login(self.platform_owner)
-        self.client.post(
-            reverse(
-                "review_supplier_order",
-                args=[SupplierOrder.objects.get(transaction=order).pk],
-            ),
-            {"action": "complete", "review_note": ""},
+        place_order.assert_called_once_with(
+            offer.supplier,
+            SupplierOffer.OfferType.CREDITS,
+            offer.service_id,
+            "credit-user@example.com",
         )
-        self.client.force_login(self.user)
         history = self.client.get(reverse("rental_history"))
         self.assertContains(
             history,
@@ -1323,13 +1297,16 @@ class ToolMarketplaceTests(TestCase):
         self.assertNotContains(response, "Activation successful")
         order = self.wallet.transactions.get(transaction_type=Transaction.Type.ACTIVATION)
         supplier_order = SupplierOrder.objects.get(transaction=order)
-        supplier_order.scheduled_at = timezone.now() - timedelta(seconds=1)
-        supplier_order.save(update_fields=["scheduled_at"])
-        process_due_supplier_orders()
         supplier_order.refresh_from_db()
         self.assertEqual(supplier_order.status, SupplierOrder.Status.PROCESSING)
         self.assertEqual(supplier_order.provider_reference, "FXP-PENDING-123")
         self.assertEqual(order.status, Transaction.Status.PENDING)
+        place_order.assert_called_once_with(
+            offer.supplier,
+            SupplierOffer.OfferType.ACTIVATION,
+            offer.service_id,
+            "pending-user@example.com",
+        )
         self.client.force_login(self.platform_owner)
         review_response = self.client.post(
             reverse("review_supplier_order", args=[supplier_order.pk]),
@@ -1347,7 +1324,7 @@ class ToolMarketplaceTests(TestCase):
         self.assertContains(history, "The account for pending-user@example.com was activated successfully.")
 
     @patch("marketplace.supplier_api.build_opener")
-    def test_flashx_activation_failure_refunds_wallet_after_delayed_submit(self, build_opener):
+    def test_flashx_activation_http_error_stays_processing_for_review(self, build_opener):
         supplier = Supplier.objects.get(name="FlashXPro")
         supplier.set_api_credentials("fxp_live_test_key")
         supplier.save(update_fields=["api_credentials_encrypted"])
@@ -1379,9 +1356,7 @@ class ToolMarketplaceTests(TestCase):
             transaction_type=Transaction.Type.ACTIVATION,
         )
         supplier_order = SupplierOrder.objects.get(transaction=order)
-        supplier_order.scheduled_at = timezone.now() - timedelta(seconds=1)
-        supplier_order.save(update_fields=["scheduled_at"])
-        process_due_supplier_orders()
+        opener.open.assert_called_once()
 
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance, Decimal("5.00"))

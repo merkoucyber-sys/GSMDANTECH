@@ -1,9 +1,51 @@
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from marketplace.models import Supplier, SupplierOffer, ToolProduct
+
 
 class AuthenticationPagesTests(TestCase):
+    def test_homepage_displays_manual_supplier_activation_offers(self):
+        supplier = Supplier.objects.create(
+            name="Manual activation supplier",
+            integration_type=Supplier.IntegrationType.MANUAL,
+        )
+        SupplierOffer.objects.create(
+            supplier=supplier,
+            name="Manual 3-month activation",
+            offer_type=SupplierOffer.OfferType.ACTIVATION,
+            duration="3 months",
+            description="Activation managed manually",
+            price=Decimal("10.00"),
+        )
+
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, "Manual 3-month activation")
+        self.assertContains(response, "home-order-offer-activations-")
+
+    def test_homepage_displays_server_service_tools_in_activations(self):
+        ToolProduct.objects.create(
+            name="Server Activation Tool",
+            category="Server Services",
+            description="Activation service",
+            rental_price_per_day=Decimal("2.00"),
+            credit_price=Decimal("1.00"),
+            is_rentable=False,
+            supports_credits=False,
+        )
+
+        response = self.client.get(reverse("home"))
+
+        self.assertContains(response, "Server Activation Tool")
+        self.assertContains(
+            response,
+            'data-home-categories="activations ',
+        )
+
     def test_landing_page_is_root(self):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)

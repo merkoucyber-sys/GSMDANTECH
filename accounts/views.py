@@ -32,7 +32,7 @@ def home(request):
     ]
     activation_tools = [
         tool for tool in tools
-        if tool.supports_credits
+        if tool.is_server_service or tool.supports_credits
     ]
     featured_tools = [
         tool for tool in rental_tools
@@ -44,7 +44,6 @@ def home(request):
         SupplierOffer.objects.filter(
             is_active=True,
             supplier__is_active=True,
-            supplier__integration_type=Supplier.IntegrationType.REST,
             offer_type__in=(
                 SupplierOffer.OfferType.ACTIVATION,
                 SupplierOffer.OfferType.CREDITS,

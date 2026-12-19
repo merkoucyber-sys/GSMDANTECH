@@ -39,12 +39,12 @@
         {% endif %}
 
         <div class="demo-note">
-            <strong>Automatic API order process:</strong> At the scheduled time, the background worker submits the order to FlashX. If FlashX has enough funds and confirms success, the order completes automatically. If FlashX reports insufficient funds, the order stays in Processing; add funds to your FlashX supplier account, then use <strong>Retry after top-up</strong>. The customer is not charged twice. Confirmed supplier failures are refunded automatically.
+            <strong>Automatic API order process:</strong> New REST orders are submitted to FlashX during checkout. If FlashX has enough funds and confirms success, the order completes automatically. If FlashX reports insufficient funds, the order stays in Processing; add funds to your FlashX supplier account, then use <strong>Retry after top-up</strong>. The background worker submits that retry, and the customer is not charged twice. Confirmed supplier failures are refunded automatically.
         </div>
 
         {% if overdue_queued_count %}
             <div class="admin-alert warning" role="status">
-                There are {{ overdue_queued_count }} queued order{{ overdue_queued_count|pluralize }} past the scheduled submit time. The background worker may be stopped or connected to a different database. Check the worker service before retrying or placing another order.
+                There are {{ overdue_queued_count }} queued retry or legacy order{{ overdue_queued_count|pluralize }} past the scheduled submit time. The background worker may be stopped or connected to a different database. Check the worker service before retrying or placing another order.
             </div>
         {% endif %}
 
@@ -55,7 +55,7 @@
             </div>
         {% endif %}
 
-        <p class="demo-note">“Submitting” means the worker is calling FlashX. “Processing” means the order is waiting for a confirmed result; read its status message below. An insufficient-balance alert means FlashX needs more funds before the order can continue. Unclear responses remain here for staff review.</p>
+        <p class="demo-note">“Submitting” means the checkout is calling FlashX. “Processing” means the order is waiting for a confirmed supplier result. Insufficient supplier balance means FlashX needs more funds before the order can continue. Queued retries are handled by the background worker.</p>
 
         <section class="panel transactions-panel">
             <div class="panel-heading">
@@ -74,15 +74,24 @@
                                 <td>{{ order.transaction.amount }} USDT</td>
                                 <td>
                                     <span class="order-status-pill process-pending">{{ order.get_status_display }}</span>
+                                    {% if order.supplier.integration_type == "rest" %}
+                                        <br><small>FlashX balance:
+                                            {% if order.supplier.display_balance is not None %}
+                                                {{ order.supplier.display_balance|floatformat:2 }} credits
+                                            {% else %}
+                                                unavailable
+                                            {% endif %}
+                                        </small>
+                                    {% endif %}
                                     {% if order.status == "queued" %}
                                         {% if order.scheduled_at <= current_time %}
-                                            <br><strong>Overdue — worker has not submitted this order.</strong>
+                                            <br><strong>Overdue — worker has not submitted this retry.</strong>
                                             <br><small>Check the worker is running against this database.</small>
                                         {% else %}
                                             <br><small>Automatic submission scheduled for {{ order.scheduled_at|date:"H:i:s" }}</small>
                                         {% endif %}
                                     {% elif order.status == "submitting" %}
-                                        <br><small>Worker is submitting this order to FlashX.</small>
+                                        <br><small>Checkout is submitting this order to FlashX.</small>
                                     {% endif %}
                                     {% if order.supplier_balance_insufficient %}
                                         <br><strong>Supplier balance insufficient</strong>
