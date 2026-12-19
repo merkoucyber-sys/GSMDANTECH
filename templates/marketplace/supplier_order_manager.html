@@ -139,6 +139,14 @@
                                     {% else %}
                                         <span>Review when processing</span>
                                     {% endif %}
+                                    {% if order.status != "queued" %}
+                                        <form method="post" action="{% url 'review_supplier_order' order.id %}" data-confirm="Cancel this open supplier order and refund the customer?">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="cancel">
+                                            <input type="text" name="review_note" maxlength="255" placeholder="Cancellation reason" aria-label="Cancellation reason">
+                                            <button class="action-button danger" type="submit">Cancel &amp; refund</button>
+                                        </form>
+                                    {% endif %}
                                 </td>
                             </tr>
                         {% empty %}

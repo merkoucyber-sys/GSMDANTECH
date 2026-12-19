@@ -398,15 +398,16 @@ class ToolMarketplaceTests(TestCase):
         self.assertEqual(supplier.name, "Mapped supplier updated")
         self.assertEqual(supplier.api_credentials_encrypted, encrypted_credentials)
 
-    def test_supplier_rentals_are_hidden_but_api_activations_remain_available(self):
+    def test_api_supplier_rentals_are_shown_as_instant_api(self):
         response = self.client.get(reverse("tool_catalog"))
 
         self.assertContains(response, "Rentals, activations and credits")
         self.assertContains(response, "Activation · Instant")
         self.assertNotContains(response, "Supplier:")
         self.assertNotContains(response, "FlashX returns")
-        self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
-        self.assertNotContains(response, "Rent for 24 hours")
+        self.assertContains(response, "FlashXPro Tool - 24-hour rental")
+        self.assertContains(response, "Rental · Instant API")
+        self.assertContains(response, "Rent for 24 hours")
         self.assertContains(response, "FlashXPro Tool - 3-month activation")
         self.assertContains(response, "25.00 USDT")
         self.assertContains(response, "Activate for 3 months")
@@ -416,15 +417,16 @@ class ToolMarketplaceTests(TestCase):
             offer_type=SupplierOffer.OfferType.ACTIVATION,
         ).first()
         self.assertTrue(activation_offer.requires_registered_email)
-        self.assertFalse(
-            response.context["supplier_offers"].filter(
-                offer_type=SupplierOffer.OfferType.RENTAL,
-            ).exists()
+        rental_offer = response.context["supplier_offers"].get(
+            offer_type=SupplierOffer.OfferType.RENTAL,
         )
+        self.assertEqual(rental_offer.customer_delivery_label, "Instant API")
         rentals_page = self.client.get(reverse("tool_catalog"), {"service": "rentals"})
-        self.assertNotContains(rentals_page, "FlashXPro Tool - 24-hour rental")
+        self.assertContains(rentals_page, "FlashXPro Tool - 24-hour rental")
+        self.assertContains(rentals_page, "Instant API")
         home_page = self.client.get(reverse("home"))
-        self.assertNotContains(home_page, "FlashXPro Tool - 24-hour rental")
+        self.assertContains(home_page, "FlashXPro Tool - 24-hour rental")
+        self.assertContains(home_page, "Instant API")
 
     def test_staff_can_add_and_publish_supplier_activation_offers(self):
         supplier = Supplier.objects.get(name="FlashXPro")
@@ -684,12 +686,14 @@ class ToolMarketplaceTests(TestCase):
         )
 
         self.assertContains(response, "Your rental has been queued")
+        self.assertContains(response, "queued for immediate submission to the supplier API")
         rental_payment = self.wallet.transactions.get(
             transaction_type=Transaction.Type.RENTAL,
         )
         self.assertEqual(rental_payment.customer_email, "")
         supplier_order = SupplierOrder.objects.get(transaction=rental_payment)
         self.assertEqual(supplier_order.status, SupplierOrder.Status.QUEUED)
+        self.assertLessEqual(supplier_order.scheduled_at, timezone.now())
         supplier_order.scheduled_at = timezone.now() - timedelta(seconds=1)
         supplier_order.save(update_fields=["scheduled_at"])
         process_due_supplier_orders()
@@ -1090,6 +1094,47 @@ class ToolMarketplaceTests(TestCase):
             ).exists()
         )
 
+    def test_customer_can_cancel_processing_supplier_order_and_refund(self):
+        offer = SupplierOffer.objects.get(service_id="100020")
+        order_amount = Decimal("2.00")
+        self.wallet.balance = Decimal("10.00")
+        self.wallet.save(update_fields=["balance"])
+        wallet_before = self.wallet.balance - order_amount
+        activation = Transaction.objects.create(
+            wallet=self.wallet,
+            transaction_type=Transaction.Type.ACTIVATION,
+            amount=order_amount,
+            status=Transaction.Status.PENDING,
+            description=offer.name,
+            reference="SUP-CUSTOMER-CANCEL-TEST",
+        )
+        supplier_order = SupplierOrder.objects.create(
+            transaction=activation,
+            supplier=offer.supplier,
+            offer=offer,
+            status=SupplierOrder.Status.PROCESSING,
+            scheduled_at=timezone.now(),
+        )
+
+        history = self.client.get(reverse("rental_history"))
+        self.assertContains(history, "Cancel order &amp; refund")
+
+        self.wallet.balance = wallet_before
+        self.wallet.save(update_fields=["balance"])
+        response = self.client.post(
+            reverse("cancel_supplier_order", args=[supplier_order.pk]),
+            follow=True,
+        )
+
+        supplier_order.refresh_from_db()
+        activation.refresh_from_db()
+        self.wallet.refresh_from_db()
+        self.assertRedirects(response, reverse("rental_history"))
+        self.assertContains(response, "Order cancelled and the payment returned")
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.FAILED)
+        self.assertEqual(activation.status, Transaction.Status.FAILED)
+        self.assertEqual(self.wallet.balance, Decimal("10.00"))
+
     def test_admin_can_manually_complete_any_open_activation(self):
         offer = SupplierOffer.objects.get(service_id="100020")
         self.user.is_active = False
@@ -1450,12 +1495,16 @@ class ToolMarketplaceTests(TestCase):
         self.assertTrue(listed_tools)
         self.assertEqual(response.context["selected_service"], "rentals")
         self.assertTrue(any(tool.name == "Activation Only Tool" for tool in listed_tools))
-        self.assertFalse(response.context["supplier_offers"].exists())
+        self.assertTrue(
+            response.context["supplier_offers"].filter(
+                offer_type=SupplierOffer.OfferType.RENTAL,
+            ).exists()
+        )
         self.assertContains(response, 'value="rentals" selected')
         self.assertContains(response, 'data-rentals="true"')
         self.assertContains(response, 'data-server-credits="true"')
         self.assertNotContains(response, "Rent owned tools")
-        self.assertNotContains(response, "FlashXPro Tool - 24-hour rental")
+        self.assertContains(response, "FlashXPro Tool - 24-hour rental")
 
     def test_server_service_cannot_be_configured_as_a_rental_tool(self):
         form = ToolProductForm(data={

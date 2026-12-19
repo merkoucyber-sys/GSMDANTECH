@@ -48,6 +48,7 @@ def home(request):
             offer_type__in=(
                 SupplierOffer.OfferType.ACTIVATION,
                 SupplierOffer.OfferType.CREDITS,
+                SupplierOffer.OfferType.RENTAL,
             ),
         ).select_related("supplier").order_by("-pk")
     )
@@ -55,7 +56,10 @@ def home(request):
         offer for offer in supplier_offers
         if offer.offer_type != SupplierOffer.OfferType.RENTAL
     ]
-    rental_offers = []
+    rental_offers = [
+        offer for offer in supplier_offers
+        if offer.offer_type == SupplierOffer.OfferType.RENTAL
+    ]
     for offer in supplier_offers:
         offer.display_price = convert_usdt(offer.price, display_currency)
 

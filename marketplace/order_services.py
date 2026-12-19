@@ -125,11 +125,18 @@ def fail_supplier_order(
     note="",
     allow_queued=False,
     allow_submitting=False,
+    allow_open=False,
     provider_reference="",
 ):
     order = SupplierOrder.objects.select_for_update().get(pk=order_id)
     allowed_statuses = (SupplierOrder.Status.PROCESSING,)
-    if allow_queued:
+    if allow_open:
+        allowed_statuses = (
+            SupplierOrder.Status.QUEUED,
+            SupplierOrder.Status.SUBMITTING,
+            SupplierOrder.Status.PROCESSING,
+        )
+    elif allow_queued:
         allowed_statuses += (SupplierOrder.Status.QUEUED,)
     if allow_submitting:
         allowed_statuses += (SupplierOrder.Status.SUBMITTING,)

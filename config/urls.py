@@ -180,6 +180,11 @@ urlpatterns = [
         marketplace_views.review_supplier_order,
         name='review_supplier_order',
     ),
+    path(
+        'supplier-orders/<int:order_id>/cancel/',
+        marketplace_views.cancel_supplier_order,
+        name='cancel_supplier_order',
+    ),
     path('tools/<int:tool_id>/rent/', marketplace_views.rent_tool, name='rent_tool'),
     path('tools/<int:tool_id>/credits/', marketplace_views.buy_credits, name='buy_credits'),
     path(

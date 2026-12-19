@@ -172,6 +172,11 @@ class SupplierOffer(models.Model):
 
     @property
     def customer_delivery_label(self):
+        if (
+            self.offer_type == self.OfferType.RENTAL
+            and self.supplier.integration_type == Supplier.IntegrationType.REST
+        ):
+            return "Instant API"
         if self.offer_type == self.OfferType.ACTIVATION:
             if self.supplier.integration_type == Supplier.IntegrationType.REST:
                 return "Instant"

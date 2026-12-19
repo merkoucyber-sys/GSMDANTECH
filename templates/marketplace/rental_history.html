@@ -18,6 +18,7 @@
         </div>
     </aside>
     <main class="dashboard-main">
+        {% include "marketplace/_messages.html" %}
         <header class="dashboard-header">
             <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation" aria-expanded="false">☰</button>
             <div><p>Marketplace</p><h1>Order & activity history</h1></div>
@@ -68,6 +69,12 @@
                             <section><h3>Order inputs</h3><span>{{ activity.kind }}</span><strong>{{ activity.account|default:"—" }}</strong></section>
                         </div>
                         <section class="order-detail-reply"><h3>Order details</h3><p>{{ activity.details }}</p>
+                            {% if activity.cancellable %}
+                                <form method="post" action="{% url 'cancel_supplier_order' activity.supplier_order.id %}" data-confirm="Cancel this order and return the payment to your wallet?">
+                                    {% csrf_token %}
+                                    <button class="action-button danger" type="submit">Cancel order &amp; refund</button>
+                                </form>
+                            {% endif %}
                             {% if activity.rental_login_username %}
                                 <div class="supplier-rental-credentials">
                                     <h3>FlashX rental login</h3>

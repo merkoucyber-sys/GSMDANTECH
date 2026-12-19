@@ -182,11 +182,22 @@ def rental_history(request):
                 or "The supplier could not fulfill the request."
             )
             order_target = f" for {customer_email}" if customer_email else ""
-            details = (
-                f"Your request{order_target} was rejected. Reason: {reason} "
-                "The amount was returned to your wallet."
+            cancelled = (
+                "cancel" in reason.casefold()
+                or "cancel" in supplier_order.review_note.casefold()
             )
-            status_label = "Rejected"
+            if cancelled:
+                details = (
+                    f"Your request{order_target} was cancelled. Reason: {reason} "
+                    "The amount was returned to your wallet."
+                )
+                status_label = "Cancelled"
+            else:
+                details = (
+                    f"Your request{order_target} was rejected. Reason: {reason} "
+                    "The amount was returned to your wallet."
+                )
+                status_label = "Rejected"
         elif supplier_order and supplier_order.status == SupplierOrder.Status.QUEUED:
             order_type = (
                 "rental"
@@ -279,6 +290,16 @@ def rental_history(request):
             "rental_login_username": rental_login_username,
             "rental_login_password": rental_login_password,
             "rental_login_expires_at": rental_login_expires_at,
+            "supplier_order": supplier_order,
+            "cancellable": bool(
+                supplier_order
+                and order.status == Transaction.Status.PENDING
+                and supplier_order.status in (
+                    SupplierOrder.Status.QUEUED,
+                    SupplierOrder.Status.SUBMITTING,
+                    SupplierOrder.Status.PROCESSING,
+                )
+            ),
         })
     activities.sort(key=lambda activity: activity["created_at"], reverse=True)
     return render(request, "marketplace/rental_history.html", {
@@ -313,14 +334,23 @@ def tool_catalog(request):
     category_groups = {}
     for tool in tools:
         category_groups.setdefault(tool.category, []).append(tool)
+    supplier_offer_types = (
+        (
+            SupplierOffer.OfferType.ACTIVATION,
+            SupplierOffer.OfferType.CREDITS,
+        )
+        if service == "server-credits"
+        else (
+            SupplierOffer.OfferType.ACTIVATION,
+            SupplierOffer.OfferType.CREDITS,
+            SupplierOffer.OfferType.RENTAL,
+        )
+    )
     supplier_offers = SupplierOffer.objects.filter(
         is_active=True,
         supplier__is_active=True,
         supplier__integration_type=Supplier.IntegrationType.REST,
-        offer_type__in=(
-            SupplierOffer.OfferType.ACTIVATION,
-            SupplierOffer.OfferType.CREDITS,
-        ),
+        offer_type__in=supplier_offer_types,
     ).select_related("supplier")
     display_currency = request.user.display_currency
     wallet = Wallet.objects.get_or_create(user=request.user)[0]
@@ -566,6 +596,34 @@ def supplier_order_manager(request):
     })
 
 
+@login_required
+@require_POST
+@transaction.atomic
+def cancel_supplier_order(request, order_id):
+    supplier_order = get_object_or_404(
+        SupplierOrder.objects.select_related("transaction__wallet"),
+        pk=order_id,
+        transaction__wallet__user=request.user,
+    )
+    if supplier_order.status not in (
+        SupplierOrder.Status.QUEUED,
+        SupplierOrder.Status.SUBMITTING,
+        SupplierOrder.Status.PROCESSING,
+    ):
+        messages.warning(request, "This order can no longer be cancelled.")
+        return redirect("rental_history")
+    changed = fail_supplier_order(
+        order_id,
+        note="Cancelled by the customer; payment refunded.",
+        allow_open=True,
+    )
+    if changed:
+        messages.success(request, "Order cancelled and the payment returned to your wallet.")
+    else:
+        messages.warning(request, "This order could not be cancelled.")
+    return redirect("rental_history")
+
+
 @user_passes_test(lambda user: user.is_active and user.is_staff, login_url="login")
 @require_POST
 def review_supplier_order(request, order_id):
@@ -614,6 +672,22 @@ def review_supplier_order(request, order_id):
                 messages.success(request, "Supplier order marked failed and refunded.")
         else:
             messages.warning(request, "Only processing orders can be reviewed.")
+    elif action == "cancel":
+        if order.status not in (
+            SupplierOrder.Status.QUEUED,
+            SupplierOrder.Status.SUBMITTING,
+            SupplierOrder.Status.PROCESSING,
+        ):
+            messages.warning(request, "This supplier order is no longer open.")
+        elif fail_supplier_order(
+            order_id,
+            request.user,
+            note or "Cancelled by staff; payment refunded.",
+            allow_open=True,
+        ):
+            messages.success(request, "Supplier order cancelled and customer refunded.")
+        else:
+            messages.warning(request, "This supplier order could not be cancelled.")
     elif action == "reject_queued":
         if order.status != SupplierOrder.Status.QUEUED:
             messages.warning(
@@ -1056,13 +1130,15 @@ def buy_supplier_offer(request, offer_id):
         ),
         scheduled_at=(
             timezone.now()
-            if manual_fulfillment or offer.offer_type == SupplierOffer.OfferType.ACTIVATION
-            else timezone.now() + timedelta(
-                seconds=(
-                    random.randint(300, 900)
-                    if offer.offer_type == SupplierOffer.OfferType.CREDITS
-                    else random.randint(120, 295)
+            if (
+                manual_fulfillment
+                or offer.offer_type in (
+                    SupplierOffer.OfferType.ACTIVATION,
+                    SupplierOffer.OfferType.RENTAL,
                 )
+            )
+            else timezone.now() + timedelta(
+                seconds=random.randint(300, 900)
             )
         ),
         status_message=(
@@ -1099,10 +1175,15 @@ def buy_supplier_offer(request, offer_id):
         order_target = f" for {customer_email}" if customer_email else ""
         if is_activation:
             delivery_message = "It will be activated instantly."
+        elif offer.offer_type == SupplierOffer.OfferType.RENTAL:
+            delivery_message = (
+                "It is queued for immediate submission to the supplier API. "
+                "Rental details will appear in your order history after confirmation."
+            )
         elif offer.offer_type == SupplierOffer.OfferType.CREDITS:
             delivery_message = "Please allow 5–15 minutes for processing."
         else:
-            delivery_message = "Please allow 2–5 minutes for processing."
+            delivery_message = "Please allow a few minutes for processing."
         message = (
             f"Your {request_type}{order_target} has been queued. "
             f"{delivery_message} Refresh order history for updates."
