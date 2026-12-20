@@ -33,15 +33,43 @@
     </aside>
 
     <main class="dashboard-main">
-        <header class="dashboard-header">
+        <header class="dashboard-header admin-dashboard-header">
             <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation" aria-controls="dashboard-sidebar" aria-expanded="false">☰</button>
-            <div>
+            <div class="admin-dashboard-title">
                 <p>Administration</p>
                 <h1>System overview</h1>
+                <span>Manage customers, services, payments, and fulfillment.</span>
             </div>
-            <div class="catalog-header-actions">
+            <div class="admin-dashboard-header-tools">
+                {% if platform_wallet %}
+                    <a class="admin-balance-card" href="{% url 'wallet' %}">
+                        <span>Superuser sales wallet</span>
+                        <strong>{{ platform_wallet.balance|floatformat:2 }} <small>{{ platform_wallet.currency }}</small></strong>
+                        <small class="admin-balance-link">View transactions →</small>
+                    </a>
+                {% endif %}
+                <nav class="admin-quick-actions" aria-label="Quick management actions">
+                    <a class="admin-quick-action admin-quick-action-primary" href="{% url 'tool_product_manager' %}">
+                        Add tool / offer
+                    </a>
+                    <a class="admin-quick-action" href="{% url 'supplier_order_manager' %}">
+                        Supplier orders
+                        {% if admin_incoming_order_count %}<span>{{ admin_incoming_order_count }}</span>{% endif %}
+                    </a>
+                    <a class="admin-quick-action" href="{% url 'manual_deposit_manager' %}">
+                        Review top-ups
+                        {% if admin_topup_count %}<span>{{ admin_topup_count }}</span>{% endif %}
+                    </a>
+                    {% if request.user.is_superuser %}
+                        <a class="admin-quick-action" href="{% url 'supplier_manager' %}">
+                            Add supplier
+                        </a>
+                    {% endif %}
+                </nav>
+                <div class="catalog-header-actions">
                 {% include "marketplace/_dashboard_order_menu.html" %}
                 <div class="avatar">{{ request.user.username|first|upper }}</div>
+                </div>
             </div>
         </header>
 
@@ -58,20 +86,21 @@
             <article><div><span>Staff users</span><strong>{{ staff_count }}</strong></div><p class="trend">Access panel</p></article>
         </section>
 
-        {% if platform_wallet %}
-            <section class="panel sales-wallet-panel">
-                <div>
-                    <span class="panel-kicker">Superuser sales wallet</span>
-                    <h2>{{ platform_wallet.balance }} {{ platform_wallet.currency }}</h2>
-                </div>
-                <a class="button button-small" href="{% url 'wallet' %}">View sales transactions</a>
-            </section>
-        {% endif %}
-
         <section class="panel transactions-panel account-pool-panel">
             <div class="panel-heading">
-                <div><span class="panel-kicker">Account pool</span><h2>{{ available_tool_accounts }} available · {{ assigned_tool_account_count }} rented · {{ rotation_count }} need rotation</h2></div>
+                <div><span class="panel-kicker">Account inventory</span><h2>Tool account pool</h2></div>
                 <a href="{% url 'tool_account_manager' %}">Manage tool accounts</a>
+            </div>
+            <div class="admin-inventory-summary">
+                <a href="{% url 'tool_account_manager' %}">
+                    <span>Available</span><strong>{{ available_tool_accounts }}</strong><small>Ready to rent</small>
+                </a>
+                <a href="{% url 'tool_account_manager' %}">
+                    <span>Assigned</span><strong>{{ assigned_tool_account_count }}</strong><small>Currently rented</small>
+                </a>
+                <a class="{% if rotation_count %}needs-attention{% endif %}" href="{% url 'tool_account_manager' %}">
+                    <span>Needs rotation</span><strong>{{ rotation_count }}</strong><small>Update credentials</small>
+                </a>
             </div>
             {% if rotation_accounts %}
                 <div class="table-scroll">

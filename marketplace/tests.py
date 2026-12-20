@@ -2211,7 +2211,7 @@ class ToolMarketplaceTests(TestCase):
         response = self.client.get(reverse("admin_dashboard"))
 
         self.assertContains(response, "Superuser sales wallet")
-        self.assertContains(response, "12.50 USDT")
+        self.assertContains(response, "<strong>12.50 <small>USDT</small></strong>", html=False)
 
     def test_admin_can_assign_an_available_account_to_a_paid_rental(self):
         starts_at = timezone.now()

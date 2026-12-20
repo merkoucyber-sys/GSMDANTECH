@@ -267,6 +267,10 @@ class AuthenticationPagesTests(TestCase):
         response = self.client.get(reverse("admin_dashboard"))
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "accounts/admin_dashboard.html")
+        self.assertContains(response, "Add tool / offer")
+        self.assertContains(response, "Supplier orders")
+        self.assertContains(response, "Review top-ups")
+        self.assertContains(response, "Tool account pool")
 
     def test_registered_user_defaults_to_client(self):
         response = self.client.post(

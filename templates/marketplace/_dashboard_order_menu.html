@@ -1,4 +1,3 @@
-<a class="header-action" href="{% url 'rental_history' %}">Order History</a>
 {% if request.user.is_staff %}
 <details class="admin-header-notices">
     <summary aria-label="Admin notifications" class="{% if admin_incoming_order_count or admin_insufficient_order_count or admin_topup_count %}has-alerts{% endif %}">
@@ -20,7 +19,8 @@
         </a>
     </div>
 </details>
-{% endif %}
+{% else %}
+<a class="header-action" href="{% url 'rental_history' %}">Order History</a>
 <details class="nav-tool-menu catalog-order-menu">
     <summary aria-label="Place an order"><span class="order-menu-label">Place an order</span><span aria-hidden="true">⌄</span></summary>
     <div class="nav-tool-list">
@@ -29,3 +29,4 @@
         <span class="nav-order-disabled" aria-disabled="true">IMEI Service <small>Coming soon</small></span>
     </div>
 </details>
+{% endif %}

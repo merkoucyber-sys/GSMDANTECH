@@ -732,6 +732,40 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .tool-manager-category { display: block; margin: 3px 0 0 39px; color: #9aa0af; font-size: 10px; }
 .sales-wallet-panel { margin: 16px 0; padding: 18px 22px; display: flex; align-items: center; justify-content: space-between; }
 .sales-wallet-panel h2 { margin: 5px 0 0; font-family: "Manrope"; font-size: 25px; }
+.admin-dashboard-header { min-height: 110px; align-items: center; padding-bottom: 18px; border-bottom: 1px solid #dfe9e2; flex-wrap: wrap; }
+.admin-dashboard-title > span { display: block; margin-top: 7px; color: #78897d; font-size: 12px; }
+.admin-dashboard-header-tools { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.admin-quick-actions { min-width: 0; flex: 1 1 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.admin-shell .admin-quick-action { min-height: 40px; padding: 0 13px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid #34784d; border-radius: 6px; background: #3b8057; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; transition: background .15s ease, border-color .15s ease; }
+.admin-shell .admin-quick-action:hover { border-color: #245738; background: #2f6d48; color: #fff; }
+.admin-quick-action:focus-visible { outline: 3px solid rgba(59,128,87,.28); outline-offset: 2px; }
+.admin-shell .admin-quick-action-primary { border-color: #245738; background: #245738; color: #fff; }
+.admin-shell .admin-quick-action-primary:hover { border-color: #19472b; background: #19472b; color: #fff; }
+.admin-shell .admin-quick-action > span { min-width: 19px; height: 19px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 10px; background: #fff; color: #245738; font-size: 10px; }
+.admin-shell .admin-alert { border: 1px solid #34784d; background: #34784d; color: #fff; }
+.admin-shell .admin-alert.success { border-color: #27623d; background: #27623d; color: #fff; }
+.admin-shell .admin-alert.error { border-color: #a72f46; background: #b9324c; color: #fff; }
+.admin-shell .admin-alert.warning { border-color: #a96017; background: #bd7424; color: #fff; }
+.admin-shell .admin-alert.info { border-color: #286c83; background: #317e98; color: #fff; }
+.admin-shell .admin-header-notices summary { border-color: #a72f46; background: #b9324c; color: #fff; }
+.admin-shell .admin-header-notices summary:not(.has-alerts) { border-color: #34784d; background: #34784d; color: #fff; }
+.admin-shell .admin-header-notices summary:not(.has-alerts) .admin-notice-dot { display: none; }
+.admin-shell .admin-header-notices summary.has-alerts .admin-notice-dot { background: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.2); }
+.admin-shell .admin-header-notices summary > strong { background: #fff; color: #a72f46; }
+.admin-balance-card { min-width: 156px; padding: 3px 12px; display: grid; gap: 1px; border-left: 1px solid #d5e0d8; color: #34483a; }
+.admin-balance-card > span { color: #708176; font-size: 10px; font-weight: 600; }
+.admin-balance-card > strong { color: #244b31; font-family: "Manrope"; font-size: 16px; line-height: 1.25; }
+.admin-balance-card > strong small { font-size: 10px; }
+.admin-balance-link { color: #4e7758; font-size: 9px; }
+.admin-inventory-summary { padding: 0 20px 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.admin-inventory-summary a { min-height: 76px; padding: 12px 14px; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; border: 1px solid #e5eee7; border-radius: 9px; background: #fbfdfb; }
+.admin-inventory-summary a:hover { border-color: #b6d6bd; background: #f3faf4; }
+.admin-inventory-summary span { color: #687b6d; font-size: 11px; font-weight: 700; }
+.admin-inventory-summary strong { grid-column: 2; grid-row: 1 / span 2; color: #284b32; font-family: "Manrope"; font-size: 23px; }
+.admin-inventory-summary small { color: #89978c; font-size: 9px; }
+.admin-inventory-summary .needs-attention { border-color: #f0c7ce; background: #fff7f8; }
+.admin-inventory-summary .needs-attention span,
+.admin-inventory-summary .needs-attention strong { color: #a33e52; }
 .tool-marketplace-page,
 .tool-marketplace-shell { color: var(--ink); background: var(--pale); }
 .tool-marketplace-shell + .site-footer { border-color: var(--line); background: #f8fcf9; }
@@ -857,6 +891,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     .tool-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .admin-shell .metric-grid { grid-template-columns: repeat(2,1fr); }
 }
+@media (max-width: 1200px) {
+    .admin-dashboard-header { flex-wrap: wrap; }
+    .admin-dashboard-header-tools { justify-content: flex-start; flex-wrap: wrap; }
+    .admin-quick-actions { flex-basis: 100%; }
+}
 @media (max-width: 600px) {
     .payment-method-grid { grid-template-columns: 1fr; }
     .payment-dialog-panel { padding: 22px 18px; }
@@ -877,6 +916,13 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     .main-nav .mobile-sign-in { display: inline-flex; }
     .nav-tool-list { position: static; width: 100%; margin-top: 8px; box-shadow: none; }
     .catalog-header-actions { margin-left: auto; gap: 8px; }
+    .admin-dashboard-header { align-items: flex-start; }
+    .admin-dashboard-header-tools { width: 100%; padding-left: 0; align-items: flex-start; justify-content: flex-start; }
+    .admin-dashboard-header-tools > .catalog-header-actions { width: 100%; margin-left: 0; justify-content: flex-start; }
+    .admin-quick-actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .admin-shell .admin-quick-action { width: 100%; min-height: 40px; padding: 0 7px; font-size: 10px; white-space: normal; text-align: center; }
+    .admin-balance-card { min-width: 145px; }
+    .admin-inventory-summary { grid-template-columns: 1fr; padding-right: 14px; padding-left: 14px; }
     .catalog-order-menu summary { padding: 9px; font-size: 10px; }
     .catalog-order-menu .order-menu-label { display: none; }
     .catalog-filterbar { flex-direction: column; }
