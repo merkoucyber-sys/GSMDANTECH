@@ -1,10 +1,12 @@
 from datetime import datetime, timedelta, timezone as datetime_timezone
 from io import BytesIO
 from decimal import Decimal
+from importlib import import_module
 import json
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
@@ -427,6 +429,38 @@ class ToolMarketplaceTests(TestCase):
         home_page = self.client.get(reverse("home"))
         self.assertContains(home_page, "FlashXPro Tool - 24-hour rental")
         self.assertContains(home_page, "Instant API")
+
+    def test_flashx_supplier_migration_enables_rest_api(self):
+        supplier = Supplier.objects.get(name="FlashXPro")
+        supplier.name = "Flashxpro"
+        supplier.save(update_fields=["name"])
+        manual_supplier = Supplier.objects.create(
+            name="manual tools",
+            integration_type=Supplier.IntegrationType.MANUAL,
+        )
+        SupplierOffer.objects.filter(
+            name__startswith="FlashXPro Tool -",
+        ).update(supplier=manual_supplier, requires_registered_email=True)
+
+        migration = import_module(
+            "marketplace.migrations.0020_flashx_supplier_rest_api",
+        )
+        migration.configure_flashx_supplier(apps, None)
+
+        supplier.refresh_from_db()
+        self.assertEqual(supplier.integration_type, Supplier.IntegrationType.REST)
+        self.assertEqual(
+            supplier.api_base_url,
+            "https://api.flashxpro.com/api/v1",
+        )
+        offers = SupplierOffer.objects.filter(name__startswith="FlashXPro Tool -")
+        self.assertFalse(offers.exclude(supplier=supplier).exists())
+        self.assertFalse(
+            offers.filter(
+                offer_type=SupplierOffer.OfferType.RENTAL,
+                requires_registered_email=True,
+            ).exists()
+        )
 
     def test_staff_can_add_and_publish_supplier_activation_offers(self):
         supplier = Supplier.objects.get(name="FlashXPro")
@@ -1628,7 +1662,11 @@ class ToolMarketplaceTests(TestCase):
         catalog_response.__enter__.return_value = catalog_response
         catalog_response.getcode.return_value = 200
         catalog_response.read.return_value = b'{"services":[]}'
-        opener.open.side_effect = [balance_response, catalog_response]
+        opener.open.side_effect = [
+            balance_response,
+            catalog_response,
+            balance_response,
+        ]
         self.client.force_login(self.platform_owner)
 
         response = self.client.post(
@@ -1637,7 +1675,7 @@ class ToolMarketplaceTests(TestCase):
         )
 
         self.assertEqual(response.redirect_chain[-1][0], reverse("supplier_manager"))
-        self.assertEqual(opener.open.call_count, 2)
+        self.assertEqual(opener.open.call_count, 3)
         self.assertEqual(
             opener.open.call_args_list[0].args[0].full_url,
             "https://api.flashxpro.com/api/v1/balance",
@@ -1651,6 +1689,8 @@ class ToolMarketplaceTests(TestCase):
             "flashx-test-key",
         )
         self.assertContains(response, "No order was placed.")
+        self.assertContains(response, "<th>Supplier balance</th>")
+        self.assertNotContains(response, "<th>FlashX balance</th>")
 
     @patch("marketplace.supplier_api.build_opener")
     def test_supplier_connection_reports_http_failure(self, build_opener):
