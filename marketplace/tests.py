@@ -78,6 +78,7 @@ class ToolMarketplaceTests(TestCase):
         )
         self.assertContains(response, "Place an order")
         self.assertContains(response, "Order History")
+        self.assertContains(response, '<a href="/"><span>⌂</span> Home</a>', html=True)
 
     def test_tool_catalog_page_shows_rental_and_credit_prices(self):
         response = self.client.get(reverse("tool_catalog"))
@@ -753,6 +754,8 @@ class ToolMarketplaceTests(TestCase):
         self.assertContains(history, "Your supplier rental is ready.")
         self.assertContains(history, "rental-user")
         self.assertContains(history, "hidden-pass")
+        self.assertContains(history, 'data-copy-value="rental-user"')
+        self.assertContains(history, 'data-copy-value="hidden-pass"')
         self.assertNotContains(history, "rental-customer@example.com")
         self.client.force_login(self.platform_owner)
         staff_history = self.client.get(reverse("supplier_order_manager"))
@@ -1453,13 +1456,15 @@ class ToolMarketplaceTests(TestCase):
         response.__enter__.return_value = response
         response.getcode.return_value = 200
         response.read.return_value = json.dumps({
-            "order_id": "FXP-RENTAL-LOGIN",
-            "status": "success",
-            "message": (
-                "Replied\nCopy\nLogin: rental-user | Password: rental-pass\n"
-                "FlashXPro Tool login\n"
-                "Valid until: 2027-01-01T10:00:00+00:00 (UTC)"
-            ),
+            "order": {
+                "order_id": "FXP-RENTAL-LOGIN",
+                "status": "replied",
+                "reply": (
+                    "Login: rental-user | Password: rental-pass\n"
+                    "FlashXPro Tool login\n"
+                    "Valid until: 2027-01-01T10:00:00+00:00 (UTC)"
+                ),
+            },
         }).encode("utf-8")
         opener.open.return_value = response
 
@@ -2174,6 +2179,14 @@ class ToolMarketplaceTests(TestCase):
         account = ToolAccessAccount.objects.get(username="new-amt@example.test")
         self.assertNotEqual(account.encrypted_password, "new-demo-password")
         self.assertEqual(account.get_access_password(), "new-demo-password")
+
+    def test_admin_dashboard_has_public_home_link(self):
+        self.client.force_login(self.platform_owner)
+
+        response = self.client.get(reverse("admin_dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<a href="/"><span>⌂</span> Home</a>', html=True)
 
     def test_admin_dashboard_lists_expired_accounts_for_rotation(self):
         from datetime import timedelta

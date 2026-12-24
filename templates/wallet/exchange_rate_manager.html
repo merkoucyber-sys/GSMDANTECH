@@ -9,6 +9,7 @@
             <span class="brand-mark">G</span><span>GSMDANTECH</span>
         </a>
         <nav class="side-nav" aria-label="Administration navigation">
+            {% include "partials/dashboard_home_link.html" %}
             <a href="{% url 'admin_dashboard' %}"><span>⌂</span> Overview</a>
             <a href="{% url 'tool_product_manager' %}"><span>＋</span> Manage tools</a>
             <a href="{% url 'reseller_price_manager' %}"><span>◇</span> Reseller prices</a>

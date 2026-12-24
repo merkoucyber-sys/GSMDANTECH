@@ -1150,6 +1150,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .order-detail-meta strong { display: block; margin: 8px 0 3px; font-size: 12px; }
 .order-detail-meta span { color: #718089; }
 .order-detail-reply p { color: #526570; font-size: 13px; line-height: 1.7; }
+.order-detail-reply .supplier-rental-credentials { margin-top: 18px; }
+.order-detail-reply .supplier-rental-credentials .credential-fields { padding: 0; gap: 10px; }
 .customer-portal + .site-footer { border-color: #dce5e8; background: #fff; }
 .customer-portal + .site-footer .footer-contact a,
 .customer-portal + .site-footer small { color: #657681; }

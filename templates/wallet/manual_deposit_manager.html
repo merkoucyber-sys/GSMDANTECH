@@ -9,6 +9,7 @@
             <span class="brand-mark">G</span><span>GSMDANTECH</span>
         </a>
         <nav class="side-nav" aria-label="Administration navigation">
+            {% include "partials/dashboard_home_link.html" %}
             <a href="{% url 'admin_dashboard' %}"><span>⌂</span> Overview</a>
             <a href="{% url 'payment_instructions_manager' %}"><span>▣</span> Payment details</a>
             <a class="active" href="{% url 'manual_deposit_manager' %}"><span>◇</span> Deposit claims</a>

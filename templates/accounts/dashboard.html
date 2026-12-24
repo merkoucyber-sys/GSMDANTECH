@@ -10,6 +10,7 @@
             <span class="brand-mark">G</span><span>GSMDANTECH</span>
         </a>
         <nav class="side-nav" aria-label="Dashboard navigation">
+            {% include "partials/dashboard_home_link.html" %}
             <a class="active" href="{% url 'dashboard' %}"><span>⌂</span> Overview</a>
             <a href="{% url 'home' %}#rentals"><span>▣</span> Repair tools</a>
             <a href="{% url 'wallet' %}"><span>◇</span> Wallet</a>

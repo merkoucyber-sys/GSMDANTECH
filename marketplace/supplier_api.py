@@ -347,13 +347,25 @@ def place_flashx_order(supplier, offer_type, item_id, customer_email):
         status = "pending"
     elif raw_status in ("failed", "failure", "error", "rejected", "cancelled", "canceled"):
         status = "failed"
-    elif raw_status in ("success", "successful", "complete", "completed", "done"):
+    elif raw_status in (
+        "success",
+        "successful",
+        "complete",
+        "completed",
+        "done",
+    ) or (
+        offer_type == "rental"
+        and raw_status == "replied"
+    ):
         status = "success"
     else:
         status = "pending"
     message = str(
         order.get("message")
         or payload.get("message")
+        or order.get("reply")
+        or payload.get("reply")
+        or order.get("detail")
         or payload.get("detail")
         or ""
     )
@@ -361,10 +373,22 @@ def place_flashx_order(supplier, offer_type, item_id, customer_email):
     rental_password = ""
     rental_expires_at = None
     if offer_type == "rental":
+        rental_message = "\n".join(
+            str(value)
+            for value in (
+                order.get("message"),
+                payload.get("message"),
+                order.get("reply"),
+                payload.get("reply"),
+                order.get("detail"),
+                payload.get("detail"),
+            )
+            if value not in (None, "")
+        )
         rental_username, rental_password, rental_expires_at = _rental_login_details(
             order,
             payload,
-            message,
+            rental_message,
         )
         if status == "success" and not (rental_username and rental_password):
             raise SupplierConnectionError(

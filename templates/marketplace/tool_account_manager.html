@@ -7,6 +7,7 @@
     <aside class="sidebar">
         <a class="brand" href="{% url 'admin_dashboard' %}"><span class="brand-mark">G</span><span>GSMDANTECH</span></a>
         <nav class="side-nav" aria-label="Staff navigation">
+            {% include "partials/dashboard_home_link.html" %}
             <a href="{% url 'admin_dashboard' %}"><span>⌂</span> Overview</a>
             <a href="{% url 'tool_product_manager' %}"><span>＋</span> Manage tools</a>
             <a class="active" href="{% url 'tool_account_manager' %}"><span>▣</span> Tool accounts</a>

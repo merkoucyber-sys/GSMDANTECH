@@ -8,6 +8,7 @@
     <aside class="sidebar">
         <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">G</span><span>GSMDANTECH</span></a>
         <nav class="side-nav">
+            {% include "partials/dashboard_home_link.html" %}
             <a href="{% if request.user.is_staff %}{% url 'admin_dashboard' %}{% else %}{% url 'dashboard' %}{% endif %}"><span>⌂</span> Overview</a>
             <a href="{% url 'wallet' %}"><span>◇</span> Wallet</a>
             <a href="{% url 'rental_history' %}"><span>▦</span> Rentals</a>

@@ -8,6 +8,7 @@
     <aside class="sidebar">
         <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">G</span><span>GSMDANTECH</span></a>
         <nav class="side-nav">
+            {% include "partials/dashboard_home_link.html" %}
             <a href="{% url 'dashboard' %}"><span>⌂</span> Overview</a>
             <a href="{% url 'wallet' %}"><span>◇</span> Wallet</a>
             <a class="active" href="{% url 'rental_history' %}"><span>▦</span> Rentals</a>
@@ -78,8 +79,22 @@
                             {% if activity.rental_login_username %}
                                 <div class="supplier-rental-credentials">
                                     <h3>FlashX rental login</h3>
-                                    <p><strong>Login:</strong> <code>{{ activity.rental_login_username }}</code></p>
-                                    <p><strong>Password:</strong> <code>{{ activity.rental_login_password }}</code></p>
+                                    <div class="credential-fields">
+                                        <div>
+                                            <div class="credential-field-heading">
+                                                <span>Username</span>
+                                                <button class="copy-button" type="button" data-copy-value="{{ activity.rental_login_username }}" data-copy-label="Username">Copy</button>
+                                            </div>
+                                            <code>{{ activity.rental_login_username }}</code>
+                                        </div>
+                                        <div>
+                                            <div class="credential-field-heading">
+                                                <span>Password</span>
+                                                <button class="copy-button" type="button" data-copy-value="{{ activity.rental_login_password }}" data-copy-label="Password">Copy</button>
+                                            </div>
+                                            <code>{{ activity.rental_login_password }}</code>
+                                        </div>
+                                    </div>
                                     {% if activity.rental_login_expires_at %}
                                         <p><strong>Valid until:</strong> {{ activity.rental_login_expires_at|date:"Y-m-d H:i T" }}</p>
                                     {% endif %}

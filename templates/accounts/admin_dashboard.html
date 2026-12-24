@@ -9,6 +9,7 @@
             <span class="brand-mark">G</span><span>GSMDANTECH</span>
         </a>
         <nav class="side-nav" aria-label="Admin navigation">
+            {% include "partials/dashboard_home_link.html" %}
             <a class="active" href="{% url 'admin_dashboard' %}"><span>⌂</span> Overview</a>
             <a href="{% url 'account' %}"><span>♙</span> Account</a>
             {% if request.user.is_superuser %}
