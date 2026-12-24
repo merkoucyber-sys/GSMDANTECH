@@ -1219,13 +1219,13 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .auth-marketplace-page .auth-art-copy p { color: #72878c; }
 .auth-marketplace-page .auth-art-copy strong { color: #008782; }
 .auth-marketplace-page .auth-orb { border-color: rgba(0,135,130,.16); box-shadow: 0 0 0 70px rgba(0,135,130,.03),0 0 0 140px rgba(0,135,130,.025); }
-.auth-centered-layout { min-height: 100vh; grid-template-columns: minmax(0,1fr); place-items: center; padding: 68px 18px 24px; }
+.auth-centered-layout { min-height: 100vh; grid-template-columns: minmax(0,1fr); place-items: center; padding: 24px 18px; }
 .auth-centered-layout .auth-panel { width: min(100%, 430px); padding: 30px; border: 1px solid #dbe4e5; border-radius: 12px; background: #fff; box-shadow: 0 14px 40px rgba(33,63,68,.1); }
 .auth-centered-layout .auth-panel > .brand { margin-bottom: 24px; }
 .auth-centered-layout .auth-form-wrap { margin: 0; }
 .auth-centered-layout .auth-form-wrap h1 { font-size: 30px; letter-spacing: -.8px; }
 .auth-centered-layout .auth-subtitle { margin-bottom: 24px; }
-.auth-theme-toggle { position: fixed; z-index: 80; top: 18px; right: 20px; min-height: 38px; padding: 0 12px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid #d5e0e1; border-radius: 20px; color: #36545a; background: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 3px 12px rgba(28,57,62,.08); }
+.auth-theme-toggle { position: fixed; z-index: 80; right: 20px; bottom: 18px; min-height: 38px; padding: 0 12px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid #d5e0e1; border-radius: 20px; color: #36545a; background: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 3px 12px rgba(28,57,62,.08); }
 .auth-theme-toggle:hover { border-color: #9dc7c6; color: #007c78; }
 .auth-theme-toggle [data-auth-theme-icon] { font-size: 16px; line-height: 1; }
 .auth-marketplace-page[data-auth-theme="dark"] { color: #e7eff0; background: #101b20; }
@@ -1354,9 +1354,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .home-footer-copyright span { margin-left: 10px; }
 
 @media (max-width: 760px) {
-    .auth-centered-layout { padding: 68px 14px 20px; }
+    .auth-centered-layout { padding: 20px 14px; }
     .auth-centered-layout .auth-panel { padding: 25px 22px; }
-    .auth-theme-toggle { top: 12px; right: 12px; min-height: 34px; padding: 0 10px; }
+    .auth-theme-toggle { right: 12px; bottom: 12px; min-height: 34px; padding: 0 10px; }
     .home-nav { min-height: 42px; padding: 0 8px; gap: 8px; }
     .home-brand > span { width: 27px; height: 27px; }
     .home-main-nav { height: 42px; justify-content: flex-start; gap: 9px; overflow-x: auto; scrollbar-width: none; }
@@ -1534,3 +1534,324 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .order-success-dialog.is-pending { border-color: #ead9b4; }
 .order-success-dialog.is-pending .order-success-icon { color: #8a6424; background: #fff3d8; }
 .order-success-dialog.is-pending .order-success-content h2 { color: #8a6424; }
+
+html[data-auth-theme="dark"] {
+    color-scheme: dark;
+    --ink: #e7eff0;
+    --muted: #a7b9bc;
+    --line: #344950;
+    --blue: #62c5be;
+    --blue-dark: #45a9a0;
+    --pale: #101b20;
+    --white: #17252b;
+    --shadow-card: 0 18px 48px rgba(0, 0, 0, .22);
+}
+html[data-auth-theme="dark"] body,
+html[data-auth-theme="dark"] body.home-page,
+html[data-auth-theme="dark"] body.auth-page,
+html[data-auth-theme="dark"] body.tool-marketplace-page,
+html[data-auth-theme="dark"] body.stk-checkout-page,
+html[data-auth-theme="dark"] .dashboard-shell {
+    color: #e7eff0;
+    background: #101b20;
+}
+html[data-auth-theme="dark"] body :is(
+    .site-header,
+    .auth-panel,
+    .sidebar,
+    .panel,
+    .metric-grid article,
+    .account-pool-stats article,
+    .tool-card,
+    .public-tool-card,
+    .public-offer-card,
+    .home-tool-empty,
+    .home-product-section,
+    .home-supplier-section,
+    .service-grid article,
+    .how-it-works-grid article,
+    .marketplace-highlights,
+    .price-preview,
+    .trust,
+    .home-contact-cta,
+    .cta,
+    .catalog-wallet-note,
+    .catalog-filterbar,
+    .home-catalog-filter,
+    .home-search-empty,
+    .home-supplier-mark,
+    .home-service-menu > div,
+    .home-account-list,
+    .nav-tool-list,
+    .admin-notice-list,
+    .payment-dialog,
+    .order-detail-panel,
+    .order-detail-amount,
+    .order-detail-meta section,
+    .order-detail-reply,
+    .order-success-dialog,
+    .wallet-top-up-summary,
+    .stk-card,
+    .stk-phone-value,
+    .payment-option-content,
+    .paybill-detail,
+    .exchange-rate-preview,
+    .wallet-header-balance,
+    .admin-inventory-summary a,
+    .credential-fields code
+) {
+    border-color: #344950;
+    color: #e7eff0;
+    background: #17252b;
+}
+html[data-auth-theme="dark"] body :is(
+    .dashboard-header h1,
+    .panel-heading h2,
+    .sales-wallet-panel h2,
+    .section-title-row h2,
+    .tool-category-heading h2,
+    .tool-card h3,
+    .public-tool-card h3,
+    .public-offer-card h3,
+    .home-rentals-heading h2,
+    .home-contact-cta h2,
+    .how-it-works-grid h3,
+    .home-product-copy > strong,
+    .home-product-section > header > a,
+    .admin-inventory-summary strong,
+    .admin-inventory-summary span,
+    .account-form label,
+    .account-entry-form label,
+    .tool-product-field label,
+    .payment-method-field legend,
+    .add-funds-card label,
+    .catalog-dialog label,
+    .payment-dialog-panel h2,
+    .order-detail-reply p
+) {
+    color: #e7eff0;
+}
+html[data-auth-theme="dark"] body :is(
+    .dashboard-header p,
+    .panel-kicker,
+    .metric-grid span,
+    .panel-heading a,
+    .section-title-row > a,
+    .tool-description,
+    .tool-category-label,
+    .tool-category-heading span,
+    .tool-prices span,
+    .tool-prices small,
+    .owned-credits,
+    .rental-total,
+    .demo-note,
+    .empty-note,
+    .current-user,
+    .pool-empty,
+    .account-security-note,
+    .rotation-note,
+    .catalog-wallet-note span,
+    .credential-fields span,
+    .footer-contact .contact-link,
+    .site-footer small,
+    .home-product-copy > small,
+    .home-product-section > header > span,
+    .home-tool-category > h3,
+    .home-form-label,
+    .home-product-actions .credit-buy-total,
+    .home-rental-unavailable,
+    .public-tool-category,
+    .public-tool-description,
+    .public-tool-prices span,
+    .public-tool-prices small,
+    .public-tool-access-note,
+    .public-offer-summary span,
+    .public-offer-footer > div > span,
+    .public-offer-note,
+    .home-empty,
+    .home-supplier-empty,
+    .home-search-empty,
+    .stk-phone-field small
+) {
+    color: #a7b9bc;
+}
+html[data-auth-theme="dark"] body :is(
+    .site-footer,
+    .tool-marketplace-shell + .site-footer,
+    .catalog-wallet-note,
+    .catalog-filterbar,
+    .home-product-section > header,
+    .home-contact-cta,
+    .how-it-works,
+    .trust,
+    .home-service-list,
+    .home-account-list form,
+    .admin-inventory-summary a,
+    .home-supplier-mark,
+    .wallet-top-up-summary > div
+) {
+    border-color: #344950;
+    background: #17252b;
+}
+html[data-auth-theme="dark"] body .tool-marketplace-shell .side-nav a,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .sidebar-bottom a,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .sidebar-bottom button {
+    color: #a7b9bc;
+}
+html[data-auth-theme="dark"] body .tool-marketplace-shell .side-nav a:hover,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .sidebar-bottom a:hover,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .sidebar-bottom button:hover,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .side-nav a.active {
+    color: #8cdbd5;
+    background: #22383c;
+}
+html[data-auth-theme="dark"] body .tool-marketplace-shell .admin-table th {
+    color: #a7b9bc;
+    background: #1d3036;
+}
+html[data-auth-theme="dark"] body .tool-marketplace-shell .admin-table td {
+    border-color: #344950;
+    color: #c4d1d3;
+}
+html[data-auth-theme="dark"] body .tool-marketplace-shell .admin-table td strong,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .table-user strong,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .tool-prices strong {
+    color: #e7eff0;
+}
+html[data-auth-theme="dark"] body .tool-marketplace-shell .action-button,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .button-ghost,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .tool-icon,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .payment-option,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .payment-option-copy small {
+    color: #c4d1d3;
+}
+html[data-auth-theme="dark"] body .tool-marketplace-shell .payment-option-content,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .catalog-wallet-note,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .payment-option input:checked + .payment-option-content {
+    border-color: #45646a;
+    background: #1d3036;
+}
+html[data-auth-theme="dark"] body .tool-marketplace-shell .role-badge,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .inactive-badge,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .tool-icon,
+html[data-auth-theme="dark"] body .tool-marketplace-shell .metric-icon {
+    background: #22383c;
+}
+html[data-auth-theme="dark"] body :is(.tool-marketplace-shell, .auth-marketplace-page, .home-page, .stk-checkout-page) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    border-color: #40565c;
+    color: #e7eff0;
+    background-color: #102027;
+}
+html[data-auth-theme="dark"] body input::placeholder,
+html[data-auth-theme="dark"] body textarea::placeholder {
+    color: #83979c;
+}
+html[data-auth-theme="dark"] body :is(.home-service-menu > div a, .home-service-menu > div span, .home-account-list > a, .home-account-list button) {
+    color: #d4e0e2;
+}
+html[data-auth-theme="dark"] body :is(.home-service-menu > div a:hover, .home-account-list > a:hover, .home-account-list button:hover) {
+    color: #8cdbd5;
+    background: #22383c;
+}
+html[data-auth-theme="dark"] body .home-product-tile:hover,
+html[data-auth-theme="dark"] body .home-product-tile:focus-visible {
+    background: #1d3036;
+}
+html[data-auth-theme="dark"] body .home-product-tags > span {
+    color: #a8e0dc;
+    background: #22383c;
+}
+html[data-auth-theme="dark"] body .home-catalog-filter label,
+html[data-auth-theme="dark"] body .home-product-section > header > a b,
+html[data-auth-theme="dark"] body .home-supplier-section h2 {
+    color: #8cdbd5;
+}
+html[data-auth-theme="dark"] body .marketplace-hero {
+    background: radial-gradient(ellipse at 82% 34%, rgba(69, 169, 160, .14), transparent 34%), #17252b;
+}
+html[data-auth-theme="dark"] body .home-page .auth-theme-toggle,
+html[data-auth-theme="dark"] body .auth-theme-toggle {
+    border-color: #40565c;
+    color: #e7eff0;
+    background: #17252b;
+}
+html[data-auth-theme="dark"] body .auth-theme-toggle:hover {
+    border-color: #62c5be;
+    color: #8cdbd5;
+}
+html[data-auth-theme="dark"] body .copy-button {
+    border-color: #40565c;
+    color: #c4d1d3;
+    background: #1d3036;
+}
+html[data-auth-theme="dark"] body .copy-button.is-copied {
+    border-color: #397d60;
+    color: #a8e0bd;
+    background: #203c32;
+}
+html[data-auth-theme="dark"] body .copy-feedback {
+    border-color: #397d60;
+    color: #a8e0bd;
+    background: #203c32;
+}
+html[data-auth-theme="dark"] body .order-detail-dialog,
+html[data-auth-theme="dark"] body .payment-dialog,
+html[data-auth-theme="dark"] body .wallet-top-up-dialog,
+html[data-auth-theme="dark"] body .order-success-dialog {
+    border-color: #344950;
+    color: #e7eff0;
+    background: #17252b;
+}
+html[data-auth-theme="dark"] body .order-detail-amount > strong,
+html[data-auth-theme="dark"] body .order-detail-meta strong,
+html[data-auth-theme="dark"] body .wallet-top-up-summary dd {
+    color: #e7eff0;
+}
+html[data-auth-theme="dark"] body .order-detail-meta span,
+html[data-auth-theme="dark"] body .order-detail-product,
+html[data-auth-theme="dark"] body .payment-dialog-intro,
+html[data-auth-theme="dark"] body .payment-dialog-panel .panel-kicker {
+    color: #a7b9bc;
+}
+html[data-auth-theme="dark"] body .order-detail-dialog::backdrop,
+html[data-auth-theme="dark"] body .payment-dialog::backdrop,
+html[data-auth-theme="dark"] body .order-success-dialog::backdrop {
+    background: rgba(0, 0, 0, .65);
+}
+html[data-auth-theme="dark"] body .stk-phone-value strong {
+    border-color: #344950;
+    color: #e7eff0;
+    background: #102027;
+}
+html[data-auth-theme="dark"] body .stk-summary-card h2,
+html[data-auth-theme="dark"] body .stk-summary-card dt,
+html[data-auth-theme="dark"] body .stk-summary-card dd {
+    color: #c4d1d3;
+}
+html[data-auth-theme="dark"] body .stk-summary-card dl > div {
+    border-color: #344950;
+}
+html[data-auth-theme="dark"] body .stk-summary-card .stk-total {
+    background: #22383c;
+}
+html[data-auth-theme="dark"] body .wallet-balance-info {
+    color: #c4d1d3;
+    background: #22383c !important;
+}
+html[data-auth-theme="dark"] body :is(.form-alert, .errorlist) {
+    color: #f3b6bf;
+    background: #39272c;
+}
+html[data-auth-theme="dark"] body .admin-inventory-summary .needs-attention {
+    border-color: #75434a;
+    background: #39272c;
+}
+html[data-auth-theme="dark"] .copy-feedback {
+    bottom: 70px;
+}
+.auth-theme-toggle { top: auto; bottom: 18px; }
+.copy-feedback { bottom: 70px; }
+
+@media (max-width: 760px) {
+    .auth-theme-toggle { right: 12px; bottom: 12px; }
+}

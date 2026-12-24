@@ -14,7 +14,10 @@ if (authThemeToggle) {
     const authThemeIcon = authThemeToggle.querySelector("[data-auth-theme-icon]");
     const setAuthTheme = (theme) => {
         const isDark = theme === "dark";
+        const themeColor = document.querySelector('meta[name="theme-color"]');
         document.body.dataset.authTheme = isDark ? "dark" : "light";
+        document.documentElement.dataset.authTheme = isDark ? "dark" : "light";
+        if (themeColor) themeColor.content = isDark ? "#101b20" : "#f0f7f2";
         authThemeToggle.setAttribute("aria-pressed", String(isDark));
         authThemeToggle.setAttribute("aria-label", `Switch to ${isDark ? "light" : "dark"} mode`);
         if (authThemeLabel) authThemeLabel.textContent = isDark ? "Light mode" : "Dark mode";

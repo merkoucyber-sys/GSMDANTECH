@@ -79,6 +79,7 @@ class ToolMarketplaceTests(TestCase):
         self.assertContains(response, "Place an order")
         self.assertContains(response, "Order History")
         self.assertContains(response, '<a href="/"><span>⌂</span> Home</a>', html=True)
+        self.assertContains(response, "data-auth-theme-toggle")
 
     def test_tool_catalog_page_shows_rental_and_credit_prices(self):
         response = self.client.get(reverse("tool_catalog"))
@@ -190,6 +191,7 @@ class ToolMarketplaceTests(TestCase):
         ).first()
 
         self.assertIsNotNone(activation)
+        self.assertContains(response, "data-auth-theme-toggle")
         self.assertContains(
             response,
             f'action="{reverse("rent_tool", args=[self.amt.pk])}"',
@@ -2187,6 +2189,7 @@ class ToolMarketplaceTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, '<a href="/"><span>⌂</span> Home</a>', html=True)
+        self.assertContains(response, "data-auth-theme-toggle")
 
     def test_admin_dashboard_lists_expired_accounts_for_rotation(self):
         from datetime import timedelta

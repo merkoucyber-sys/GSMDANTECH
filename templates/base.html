@@ -6,12 +6,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#f0f7f2">
     <title>{% block title %}GSMDANTECH{% endblock %}</title>
+    <script>
+        try {
+            if (window.localStorage.getItem("gsmdantech-auth-theme") === "dark") {
+                document.documentElement.dataset.authTheme = "dark";
+                document.querySelector('meta[name="theme-color"]').content = "#101b20";
+            }
+        } catch (error) {
+            console.error("Could not read the saved authentication theme.", error);
+        }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
+    <button class="auth-theme-toggle" type="button" data-auth-theme-toggle aria-label="Switch to dark mode" aria-pressed="false">
+        <span aria-hidden="true" data-auth-theme-icon>☾</span>
+        <span data-auth-theme-label>Dark mode</span>
+    </button>
     {% block content %}{% endblock %}
     <div class="copy-feedback" data-copy-feedback role="status" aria-live="polite" hidden></div>
     {% block site_footer %}
