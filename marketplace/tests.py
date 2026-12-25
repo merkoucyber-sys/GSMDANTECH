@@ -764,6 +764,116 @@ class ToolMarketplaceTests(TestCase):
         self.assertNotContains(staff_history, "rental-user")
         self.assertNotContains(staff_history, "hidden-pass")
 
+    def test_staff_can_add_login_to_completed_supplier_rental(self):
+        offer = SupplierOffer.objects.get(
+            offer_type=SupplierOffer.OfferType.RENTAL,
+        )
+        payment = Transaction.objects.create(
+            wallet=self.wallet,
+            transaction_type=Transaction.Type.RENTAL,
+            amount=offer.price,
+            status=Transaction.Status.COMPLETED,
+            description=offer.name,
+            reference="SUP-RENTAL-LOGIN-UPDATE",
+        )
+        supplier_order = SupplierOrder.objects.create(
+            transaction=payment,
+            supplier=offer.supplier,
+            offer=offer,
+            status=SupplierOrder.Status.COMPLETED,
+            scheduled_at=timezone.now(),
+        )
+        self.client.force_login(self.platform_owner)
+        manager_page = self.client.get(reverse("supplier_order_manager"))
+        self.assertContains(manager_page, 'value="save_rental_login"')
+
+        response = self.client.post(
+            reverse("review_supplier_order", args=[supplier_order.pk]),
+            {
+                "action": "save_rental_login",
+                "rental_username": "flashx-login",
+                "rental_password": "flashx-secret",
+                "rental_expires_at": "2026-12-26T15:55",
+            },
+            follow=True,
+        )
+
+        self.assertContains(response, "Supplier rental login details saved.")
+        supplier_order.refresh_from_db()
+        self.assertEqual(supplier_order.provider_login_username, "flashx-login")
+        self.assertNotIn("flashx-secret", supplier_order.provider_login_password_encrypted)
+        self.assertEqual(
+            supplier_order.get_provider_login_password(),
+            "flashx-secret",
+        )
+        self.assertEqual(
+            supplier_order.provider_login_expires_at,
+            datetime(2026, 12, 26, 15, 55, tzinfo=datetime_timezone.utc),
+        )
+
+        self.client.force_login(self.user)
+        history = self.client.get(reverse("rental_history"))
+        self.assertContains(history, "flashx-login")
+        self.assertContains(history, "flashx-secret")
+        self.assertContains(history, "Valid until:")
+
+        self.client.force_login(self.platform_owner)
+        staff_history = self.client.get(reverse("supplier_order_manager"))
+        self.assertNotContains(staff_history, "flashx-login")
+        self.assertNotContains(staff_history, "flashx-secret")
+
+    def test_manual_supplier_rental_completion_requires_and_saves_login(self):
+        offer = SupplierOffer.objects.get(
+            offer_type=SupplierOffer.OfferType.RENTAL,
+        )
+        payment = Transaction.objects.create(
+            wallet=self.wallet,
+            transaction_type=Transaction.Type.RENTAL,
+            amount=offer.price,
+            status=Transaction.Status.PENDING,
+            description=offer.name,
+            reference="SUP-MANUAL-RENTAL-LOGIN",
+        )
+        supplier_order = SupplierOrder.objects.create(
+            transaction=payment,
+            supplier=offer.supplier,
+            offer=offer,
+            status=SupplierOrder.Status.PROCESSING,
+            scheduled_at=timezone.now(),
+        )
+        self.client.force_login(self.platform_owner)
+        missing_login = self.client.post(
+            reverse("review_supplier_order", args=[supplier_order.pk]),
+            {"action": "complete"},
+            follow=True,
+        )
+        self.assertContains(
+            missing_login,
+            "Enter the supplier rental username and password before marking it successful.",
+        )
+        supplier_order.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.PROCESSING)
+        self.assertEqual(payment.status, Transaction.Status.PENDING)
+
+        completed = self.client.post(
+            reverse("review_supplier_order", args=[supplier_order.pk]),
+            {
+                "action": "complete",
+                "rental_username": "manual-login",
+                "rental_password": "manual-secret",
+            },
+            follow=True,
+        )
+        self.assertContains(completed, "Supplier order marked successful.")
+        supplier_order.refresh_from_db()
+        self.assertEqual(supplier_order.status, SupplierOrder.Status.COMPLETED)
+        self.assertEqual(supplier_order.provider_login_username, "manual-login")
+        self.assertEqual(
+            supplier_order.get_provider_login_password(),
+            "manual-secret",
+        )
+
     def test_reseller_currency_converts_catalog_offers_and_wallet_balance(self):
         self.user.role = get_user_model().Role.RESELLER
         self.user.display_currency = "KES"
@@ -1485,6 +1595,44 @@ class ToolMarketplaceTests(TestCase):
         self.assertEqual(result.status, "success")
         self.assertEqual(result.rental_username, "rental-user")
         self.assertEqual(result.rental_password, "rental-pass")
+        self.assertEqual(
+            result.rental_expires_at,
+            datetime(2027, 1, 1, 10, 0, tzinfo=datetime_timezone.utc),
+        )
+
+    @patch("marketplace.supplier_api.build_opener")
+    def test_flashx_rental_parses_login_from_nested_creation_response(self, build_opener):
+        supplier = Supplier.objects.get(name="FlashXPro")
+        supplier.set_api_credentials("fxp_live_test_key")
+        supplier.save(update_fields=["api_credentials_encrypted"])
+        opener = MagicMock()
+        build_opener.return_value = opener
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.getcode.return_value = 200
+        response.read.return_value = json.dumps({
+            "data": {
+                "order_id": "FXP-NESTED-REPLY",
+                "status": "replied",
+                "reply": (
+                    "Login: nested-user | Password: nested-pass\n"
+                    "Valid until: 2027-01-01T10:00:00+00:00 (UTC)"
+                ),
+            },
+        }).encode("utf-8")
+        opener.open.return_value = response
+
+        result = place_flashx_order(
+            supplier,
+            SupplierOffer.OfferType.RENTAL,
+            "15",
+            "",
+        )
+
+        self.assertEqual(result.status, "success")
+        self.assertEqual(result.provider_reference, "FXP-NESTED-REPLY")
+        self.assertEqual(result.rental_username, "nested-user")
+        self.assertEqual(result.rental_password, "nested-pass")
         self.assertEqual(
             result.rental_expires_at,
             datetime(2027, 1, 1, 10, 0, tzinfo=datetime_timezone.utc),

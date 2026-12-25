@@ -130,40 +130,75 @@ def fetch_flashx_catalog(supplier):
     return _request_json(f"{base_url}/catalog", api_key)
 
 
-def _case_insensitive_value(mapping, *names):
-    if not isinstance(mapping, dict):
+def _nested_case_insensitive_value(value, *names):
+    def find_value(item, name):
+        if isinstance(item, dict):
+            for key, child in item.items():
+                if (
+                    str(key).casefold() == name.casefold()
+                    and child not in (None, "")
+                    and not isinstance(child, (dict, list))
+                ):
+                    return str(child).strip()
+                nested = find_value(child, name)
+                if nested:
+                    return nested
+        elif isinstance(item, list):
+            for child in item:
+                nested = find_value(child, name)
+                if nested:
+                    return nested
         return ""
-    values = {str(key).casefold(): value for key, value in mapping.items()}
+
     for name in names:
-        value = values.get(name.casefold())
-        if value not in (None, ""):
-            return str(value).strip()
+        result = find_value(value, name)
+        if result:
+            return result
     return ""
 
 
+def _nested_string_values(value):
+    if isinstance(value, dict):
+        return [
+            text
+            for child in value.values()
+            for text in _nested_string_values(child)
+        ]
+    if isinstance(value, list):
+        return [
+            text
+            for child in value
+            for text in _nested_string_values(child)
+        ]
+    if isinstance(value, str) and value.strip():
+        return [value.strip()]
+    return []
+
+
+def _nested_message_values(value):
+    messages = []
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if str(key).casefold() in ("message", "reply", "detail"):
+                messages.extend(_nested_string_values(child))
+            else:
+                messages.extend(_nested_message_values(child))
+    elif isinstance(value, list):
+        for child in value:
+            messages.extend(_nested_message_values(child))
+    return messages
+
+
 def _rental_login_details(order, payload, message):
-    credentials = (
-        order.get("credentials")
-        or payload.get("credentials")
-        or order.get("login")
-        or payload.get("login")
-    )
     username = (
-        _case_insensitive_value(
-            credentials,
-            "username",
-            "login",
-            "user",
-            "account_username",
-        )
-        or _case_insensitive_value(
+        _nested_case_insensitive_value(
             order,
             "username",
             "login",
             "user",
             "account_username",
         )
-        or _case_insensitive_value(
+        or _nested_case_insensitive_value(
             payload,
             "username",
             "login",
@@ -172,19 +207,13 @@ def _rental_login_details(order, payload, message):
         )
     )
     password = (
-        _case_insensitive_value(
-            credentials,
-            "password",
-            "pass",
-            "account_password",
-        )
-        or _case_insensitive_value(
+        _nested_case_insensitive_value(
             order,
             "password",
             "pass",
             "account_password",
         )
-        or _case_insensitive_value(
+        or _nested_case_insensitive_value(
             payload,
             "password",
             "pass",
@@ -192,14 +221,14 @@ def _rental_login_details(order, payload, message):
         )
     )
     expiry_value = (
-        _case_insensitive_value(
+        _nested_case_insensitive_value(
             order,
             "valid_until",
             "expires_at",
             "expiry",
             "expiration",
         )
-        or _case_insensitive_value(
+        or _nested_case_insensitive_value(
             payload,
             "valid_until",
             "expires_at",
@@ -328,21 +357,26 @@ def place_flashx_order(supplier, offer_type, item_id, customer_email):
     if not isinstance(order, dict):
         order = payload
     provider_reference = str(
-        order.get("provider_reference")
-        or order.get("order_id")
-        or order.get("id")
-        or order.get("reference")
-        or payload.get("provider_reference")
-        or payload.get("order_id")
-        or payload.get("id")
-        or payload.get("reference")
-        or ""
+        _nested_case_insensitive_value(
+            order,
+            "provider_reference",
+            "order_id",
+            "id",
+            "reference",
+        )
+        or _nested_case_insensitive_value(
+            payload,
+            "provider_reference",
+            "order_id",
+            "id",
+            "reference",
+        )
     )
-    raw_status = str(
-        order.get("status")
-        or payload.get("status")
-        or ""
-    ).strip().lower()
+    raw_status = _nested_case_insensitive_value(
+        order,
+        "status",
+    ) or _nested_case_insensitive_value(payload, "status")
+    raw_status = raw_status.strip().lower()
     if raw_status in ("pending", "processing", "in_progress", "in progress"):
         status = "pending"
     elif raw_status in ("failed", "failure", "error", "rejected", "cancelled", "canceled"):
@@ -360,30 +394,16 @@ def place_flashx_order(supplier, offer_type, item_id, customer_email):
         status = "success"
     else:
         status = "pending"
-    message = str(
-        order.get("message")
-        or payload.get("message")
-        or order.get("reply")
-        or payload.get("reply")
-        or order.get("detail")
-        or payload.get("detail")
-        or ""
+    message = (
+        _nested_case_insensitive_value(order, "message", "reply", "detail")
+        or _nested_case_insensitive_value(payload, "message", "reply", "detail")
     )
     rental_username = ""
     rental_password = ""
     rental_expires_at = None
     if offer_type == "rental":
         rental_message = "\n".join(
-            str(value)
-            for value in (
-                order.get("message"),
-                payload.get("message"),
-                order.get("reply"),
-                payload.get("reply"),
-                order.get("detail"),
-                payload.get("detail"),
-            )
-            if value not in (None, "")
+            _nested_message_values(order) + _nested_message_values(payload)
         )
         rental_username, rental_password, rental_expires_at = _rental_login_details(
             order,

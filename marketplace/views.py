@@ -7,6 +7,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
 from django.db.models import DecimalField, ExpressionWrapper, F, Q, Value
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.dateparse import parse_datetime
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
@@ -643,6 +644,7 @@ def cancel_supplier_order(request, order_id):
 
 @user_passes_test(lambda user: user.is_active and user.is_staff, login_url="login")
 @require_POST
+@transaction.atomic
 def review_supplier_order(request, order_id):
     order = get_object_or_404(
         SupplierOrder.objects.select_related("offer"),
@@ -668,11 +670,78 @@ def review_supplier_order(request, order_id):
         else:
             messages.warning(request, "This activation order has already been resolved.")
     elif action == "complete":
-        changed = complete_supplier_order(order_id, request.user, note)
+        is_rental = order.offer.offer_type == SupplierOffer.OfferType.RENTAL
+        rental_username = request.POST.get("rental_username", "").strip()
+        rental_password = request.POST.get("rental_password", "")
+        rental_expires_at = _posted_rental_expiry(request)
+        if (
+            is_rental
+            and not (rental_username and rental_password.strip())
+        ):
+            messages.error(
+                request,
+                "Enter the supplier rental username and password before marking it successful.",
+            )
+            return redirect("supplier_order_manager")
+        if is_rental and len(rental_username) > 254:
+            messages.error(request, "The supplier rental username is too long.")
+            return redirect("supplier_order_manager")
+        if (
+            is_rental
+            and request.POST.get("rental_expires_at")
+            and rental_expires_at is None
+        ):
+            messages.error(request, "Enter a valid rental login expiry date.")
+            return redirect("supplier_order_manager")
+        changed = complete_supplier_order(
+            order_id,
+            request.user,
+            note,
+            rental_username=rental_username if is_rental else "",
+            rental_password=rental_password if is_rental else "",
+            rental_expires_at=rental_expires_at if is_rental else None,
+        )
         if changed:
             messages.success(request, "Supplier order marked successful.")
         else:
             messages.warning(request, "Only processing orders can be reviewed.")
+    elif action == "save_rental_login":
+        if (
+            order.offer.offer_type != SupplierOffer.OfferType.RENTAL
+            or order.status != SupplierOrder.Status.COMPLETED
+        ):
+            messages.error(
+                request,
+                "Login details can only be added to a completed supplier rental.",
+            )
+            return redirect("supplier_order_manager")
+        rental_username = request.POST.get("rental_username", "").strip()
+        rental_password = request.POST.get("rental_password", "")
+        if not rental_username or not rental_password.strip():
+            messages.error(
+                request,
+                "Enter both the supplier rental username and password.",
+            )
+            return redirect("supplier_order_manager")
+        if len(rental_username) > 254:
+            messages.error(request, "The supplier rental username is too long.")
+            return redirect("supplier_order_manager")
+        rental_expires_at = _posted_rental_expiry(request)
+        if request.POST.get("rental_expires_at") and rental_expires_at is None:
+            messages.error(request, "Enter a valid rental login expiry date.")
+            return redirect("supplier_order_manager")
+        order.set_provider_login(
+            rental_username,
+            rental_password,
+            rental_expires_at,
+        )
+        order.save(update_fields=(
+            "provider_login_username",
+            "provider_login_password_encrypted",
+            "provider_login_expires_at",
+            "updated_at",
+        ))
+        messages.success(request, "Supplier rental login details saved.")
     elif action == "fail":
         if order.offer.offer_type == SupplierOffer.OfferType.ACTIVATION and not note:
             messages.error(request, "Enter a reason before rejecting this activation.")
@@ -740,6 +809,19 @@ def review_supplier_order(request, order_id):
     else:
         messages.error(request, "Choose success or failure for this supplier order.")
     return redirect("supplier_order_manager")
+
+
+def _posted_rental_expiry(request):
+    expiry_value = request.POST.get("rental_expires_at", "").strip()
+    if not expiry_value:
+        return None
+    expires_at = parse_datetime(expiry_value)
+    if expires_at and timezone.is_naive(expires_at):
+        expires_at = timezone.make_aware(
+            expires_at,
+            timezone.get_current_timezone(),
+        )
+    return expires_at
 
 
 @user_passes_test(lambda user: user.is_active and user.is_staff, login_url="login")

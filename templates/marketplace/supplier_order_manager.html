@@ -138,6 +138,11 @@
                                             {% csrf_token %}
                                             <input type="hidden" name="action" value="complete">
                                             <input type="text" name="review_note" maxlength="255" placeholder="Optional note" aria-label="Completion note">
+                                            {% if order.offer.offer_type == "rental" %}
+                                                <input type="text" name="rental_username" maxlength="254" placeholder="Rental username" aria-label="Rental username" required>
+                                                <input type="password" name="rental_password" placeholder="Rental password" aria-label="Rental password" required autocomplete="new-password">
+                                                <label>Valid until (optional) <input type="datetime-local" name="rental_expires_at" aria-label="Rental login expiry"></label>
+                                            {% endif %}
                                             <button class="action-button" type="submit">Mark successful</button>
                                         </form>
                                         <form method="post" action="{% url 'review_supplier_order' order.id %}">
@@ -183,7 +188,19 @@
                                 <td>{{ order.transaction.amount }} USDT</td>
                                 <td><span class="order-status-pill process-{{ order.status }}">{{ order.get_status_display }}</span></td>
                                 <td>{{ order.provider_reference|default:"—" }}</td>
-                                <td>{{ order.review_note|default:order.status_message|default:"—" }}</td>
+                                <td>
+                                    {{ order.review_note|default:order.status_message|default:"—" }}
+                                    {% if order.offer.offer_type == "rental" and order.status == "completed" %}
+                                        <form method="post" action="{% url 'review_supplier_order' order.id %}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="save_rental_login">
+                                            <input type="text" name="rental_username" maxlength="254" placeholder="Rental username" aria-label="Rental username" required autocomplete="off">
+                                            <input type="password" name="rental_password" placeholder="Rental password" aria-label="Rental password" required autocomplete="new-password">
+                                            <label>Valid until (optional) <input type="datetime-local" name="rental_expires_at" aria-label="Rental login expiry"></label>
+                                            <button class="action-button" type="submit">Save rental login</button>
+                                        </form>
+                                    {% endif %}
+                                </td>
                             </tr>
                         {% empty %}
                             <tr><td colspan="7">No resolved supplier orders yet.</td></tr>
