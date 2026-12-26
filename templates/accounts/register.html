@@ -12,7 +12,7 @@
         <div class="auth-form-wrap register-form">
             <span class="eyebrow"><span></span> Join GSMDANTECH</span>
             <h1>Create your account</h1>
-            <p class="auth-subtitle">Start building something remarkable.</p>
+            <p class="auth-subtitle">Your new account will be set up as a reseller.</p>
 
             {% if form.non_field_errors %}
                 <div class="form-alert">{{ form.non_field_errors }}</div>
@@ -40,10 +40,6 @@
                 <label for="{{ form.phone_number.id_for_label }}">Phone number <span>(optional)</span></label>
                 {{ form.phone_number }}
                 {{ form.phone_number.errors }}
-
-                <label for="{{ form.role.id_for_label }}">Account type</label>
-                {{ form.role }}
-                {{ form.role.errors }}
 
                 <label for="{{ form.password1.id_for_label }}">Password</label>
                 <div class="password-field">

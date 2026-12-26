@@ -40,7 +40,7 @@
         {% endif %}
 
         <div class="demo-note">
-            <strong>Automatic API order process:</strong> New REST orders are submitted to FlashX during checkout. If FlashX has enough funds and confirms success, the order completes automatically. If FlashX reports insufficient funds, the order stays in Processing; add funds to your FlashX supplier account, then use <strong>Retry after top-up</strong>. The background worker submits that retry, and the customer is not charged twice. Confirmed supplier failures are refunded automatically.
+            <strong>Automatic API order process:</strong> New REST orders are submitted to FlashX during checkout. If FlashX has enough funds and confirms success, the order completes automatically. If FlashX reports insufficient funds, the background worker retries every few seconds until the order can proceed; staff can add supplier funds and monitor the order here. The customer is not charged twice. Confirmed supplier failures are refunded automatically.
         </div>
 
         {% if overdue_queued_count %}
@@ -52,7 +52,7 @@
         {% if supplier_balance_alert_count %}
             <div class="admin-alert warning" role="status">
                 {{ supplier_balance_alert_count }} supplier order{{ supplier_balance_alert_count|pluralize }} {{ supplier_balance_alert_count|pluralize:"is,are" }} waiting because your FlashX supplier account balance is insufficient.
-                Add funds to the FlashX supplier account, then click “Retry after top-up” for each affected order. A successful API response automatically completes the activation; the customer will not be charged again.
+                Add funds to the FlashX supplier account; the worker retries these orders automatically every few seconds.
             </div>
         {% endif %}
 
@@ -111,11 +111,11 @@
                                             <button class="action-button danger" type="submit">Reject &amp; refund</button>
                                         </form>
                                     {% endif %}
-                                    {% if order.supplier_balance_insufficient %}
+                                    {% if order.supplier_balance_insufficient and order.status == "processing" %}
                                         <form method="post" action="{% url 'review_supplier_order' order.id %}" data-confirm="Retry this supplier order only after topping up the supplier account? The customer will not be charged again.">
                                             {% csrf_token %}
                                             <input type="hidden" name="action" value="retry">
-                                            <button class="action-button" type="submit">Retry after top-up</button>
+                                            <button class="action-button" type="submit">Retry now after top-up</button>
                                         </form>
                                     {% endif %}
                                     {% if order.offer.offer_type == "activation" %}

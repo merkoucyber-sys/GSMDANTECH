@@ -154,8 +154,9 @@ class AuthenticationPagesTests(TestCase):
         self.assertEqual(user.role, get_user_model().Role.RESELLER)
         self.assertTrue(user.check_password("Zebra!Safe432"))
         self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
+        self.assertContains(self.client.get(reverse("dashboard")), "Reseller")
 
-    def test_registration_does_not_allow_privileged_role_selection(self):
+    def test_registration_ignores_submitted_role_and_creates_reseller(self):
         response = self.client.post(
             reverse("register"),
             {
@@ -169,10 +170,9 @@ class AuthenticationPagesTests(TestCase):
             },
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(
-            get_user_model().objects.filter(email="invalid-role@example.com").exists()
-        )
+        self.assertRedirects(response, reverse("dashboard"))
+        user = get_user_model().objects.get(email="invalid-role@example.com")
+        self.assertEqual(user.role, get_user_model().Role.RESELLER)
 
     def test_registration_returns_to_requested_tool_catalog(self):
         response = self.client.post(
@@ -272,7 +272,10 @@ class AuthenticationPagesTests(TestCase):
         self.assertContains(response, "Review top-ups")
         self.assertContains(response, "Tool account pool")
 
-    def test_registered_user_defaults_to_client(self):
+    def test_registered_user_defaults_to_reseller_without_a_role_choice(self):
+        response = self.client.get(reverse("register"))
+        self.assertNotContains(response, "Account type")
+
         response = self.client.post(
             reverse("register"),
             {
@@ -286,7 +289,7 @@ class AuthenticationPagesTests(TestCase):
         )
         self.assertRedirects(response, reverse("dashboard"))
         user = get_user_model().objects.get(email="client2@example.com")
-        self.assertEqual(user.role, get_user_model().Role.CLIENT)
+        self.assertEqual(user.role, get_user_model().Role.RESELLER)
 
     def test_registration_creates_wallet(self):
         user = get_user_model().objects.create_user(

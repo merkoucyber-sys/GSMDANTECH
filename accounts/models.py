@@ -26,7 +26,7 @@ class User(AbstractUser):
     role = models.CharField(
         max_length=10,
         choices=Role.choices,
-        default=Role.CLIENT,
+        default=Role.RESELLER,
     )
     display_currency = models.CharField(
         max_length=8,

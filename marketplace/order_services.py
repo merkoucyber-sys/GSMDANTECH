@@ -16,6 +16,7 @@ from .supplier_api import (
 
 
 logger = logging.getLogger(__name__)
+SUPPLIER_BALANCE_RETRY_INTERVAL = timedelta(seconds=5)
 
 
 def _is_insufficient_supplier_balance(message):
@@ -329,6 +330,34 @@ def process_due_supplier_orders(batch_size=25):
         status_message="Submission status is unknown. Manual supplier review is required.",
         updated_at=now,
     )
+
+    retry_before = now - SUPPLIER_BALANCE_RETRY_INTERVAL
+    insufficient_order_ids = list(
+        SupplierOrder.objects.filter(
+            status=SupplierOrder.Status.PROCESSING,
+            status_message__startswith=(
+                SupplierOrder.SUPPLIER_BALANCE_INSUFFICIENT_PREFIX
+            ),
+            updated_at__lte=retry_before,
+        ).order_by("updated_at").values_list("pk", flat=True)[:batch_size]
+    )
+    for order_id in insufficient_order_ids:
+        SupplierOrder.objects.filter(
+            pk=order_id,
+            status=SupplierOrder.Status.PROCESSING,
+            status_message__startswith=(
+                SupplierOrder.SUPPLIER_BALANCE_INSUFFICIENT_PREFIX
+            ),
+            updated_at__lte=retry_before,
+        ).update(
+            status=SupplierOrder.Status.QUEUED,
+            scheduled_at=now,
+            status_message=(
+                f"{SupplierOrder.SUPPLIER_BALANCE_INSUFFICIENT_PREFIX} "
+                "Automatic retry queued."
+            ),
+            updated_at=now,
+        )
 
     due_order_ids = list(
         SupplierOrder.objects.filter(

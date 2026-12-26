@@ -21,15 +21,6 @@ class EmailOrUsernameAuthenticationForm(AuthenticationForm):
 
 
 class RegistrationForm(forms.ModelForm):
-    role = forms.ChoiceField(
-        choices=(
-            (User.Role.CLIENT, User.Role.CLIENT.label),
-            (User.Role.RESELLER, User.Role.RESELLER.label),
-        ),
-        label="Account type",
-        required=False,
-        initial=User.Role.CLIENT,
-    )
     password1 = forms.CharField(
         label="Password",
         widget=forms.PasswordInput(attrs={"placeholder": "Create a strong password"}),
@@ -54,9 +45,6 @@ class RegistrationForm(forms.ModelForm):
         if User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError("An account with this email already exists.")
         return email
-
-    def clean_role(self):
-        return self.cleaned_data["role"] or User.Role.CLIENT
 
     def clean(self):
         cleaned_data = super().clean()
@@ -83,7 +71,7 @@ class RegistrationForm(forms.ModelForm):
             suffix += 1
 
         user.set_password(self.cleaned_data["password1"])
-        user.role = self.cleaned_data["role"]
+        user.role = User.Role.RESELLER
         if commit:
             user.save()
         return user

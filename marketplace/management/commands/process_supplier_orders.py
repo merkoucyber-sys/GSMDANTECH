@@ -13,7 +13,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--interval",
             type=int,
-            default=5,
+            default=2,
             help="Seconds to wait between queue checks.",
         )
         parser.add_argument(

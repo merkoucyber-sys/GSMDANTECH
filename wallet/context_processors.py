@@ -50,7 +50,11 @@ def admin_notification_counts(request):
         )
     ).count()
     insufficient_orders = SupplierOrder.objects.filter(
-        status=SupplierOrder.Status.PROCESSING,
+        status__in=(
+            SupplierOrder.Status.QUEUED,
+            SupplierOrder.Status.SUBMITTING,
+            SupplierOrder.Status.PROCESSING,
+        ),
         status_message__startswith=SupplierOrder.SUPPLIER_BALANCE_INSUFFICIENT_PREFIX,
     ).count()
     pending_manual_topups = ManualDepositClaim.objects.filter(

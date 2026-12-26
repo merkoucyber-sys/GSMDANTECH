@@ -785,6 +785,26 @@ class ManualDepositClaimTests(TestCase):
                 + " insufficient balance"
             ),
         )
+        queued_transaction = Transaction.objects.create(
+            wallet=self.wallet,
+            transaction_type=Transaction.Type.ACTIVATION,
+            amount=Decimal("5.00"),
+            status=Transaction.Status.PENDING,
+            description=offer.name,
+            reference="SUP-HEADER-002",
+            customer_email=self.user.email,
+        )
+        SupplierOrder.objects.create(
+            transaction=queued_transaction,
+            supplier=supplier,
+            offer=offer,
+            status=SupplierOrder.Status.QUEUED,
+            scheduled_at=timezone.now(),
+            status_message=(
+                SupplierOrder.SUPPLIER_BALANCE_INSUFFICIENT_PREFIX
+                + " Automatic retry queued."
+            ),
+        )
 
         self.client.force_login(self.staff)
         response = self.client.get(reverse("admin_dashboard"))
@@ -792,6 +812,7 @@ class ManualDepositClaimTests(TestCase):
         self.assertContains(response, "Insufficient supplier funds")
         self.assertContains(response, "Top-up requests")
         self.assertContains(response, "admin-header-notices")
+        self.assertEqual(response.context["admin_insufficient_order_count"], 2)
 
         self.client.force_login(self.user)
         customer_response = self.client.get(reverse("dashboard"))

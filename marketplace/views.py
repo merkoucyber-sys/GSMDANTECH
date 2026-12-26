@@ -206,10 +206,17 @@ def rental_history(request):
                 else "order"
             )
             order_target = f" for {customer_email}" if customer_email else ""
-            details = (
-                f"Your {order_type}{order_target} is queued. Please allow 5–15 minutes "
-                "for processing, then refresh this page for updates."
-            )
+            if supplier_order.supplier_balance_insufficient:
+                details = (
+                    f"Your {order_type}{order_target} is queued for an automatic "
+                    "FlashX retry every few seconds while supplier funds are restored. "
+                    "You do not need to order again."
+                )
+            else:
+                details = (
+                    f"Your {order_type}{order_target} is queued. Please allow 5–15 "
+                    "minutes for processing, then refresh this page for updates."
+                )
         elif (
             supplier_order
             and supplier_order.supplier_balance_insufficient
@@ -606,7 +613,11 @@ def supplier_order_manager(request):
             ),
         )[:50],
         "supplier_balance_alert_count": orders.filter(
-            status=SupplierOrder.Status.PROCESSING,
+            status__in=(
+                SupplierOrder.Status.QUEUED,
+                SupplierOrder.Status.SUBMITTING,
+                SupplierOrder.Status.PROCESSING,
+            ),
             status_message__startswith=(
                 SupplierOrder.SUPPLIER_BALANCE_INSUFFICIENT_PREFIX
             ),
@@ -1288,8 +1299,8 @@ def buy_supplier_offer(request, offer_id):
         elif supplier_order.supplier_balance_insufficient:
             message_level = messages.WARNING
             message = (
-                "Your order is waiting for FlashX account funds. It will be retried "
-                "after staff top up the supplier balance; do not order again."
+                "Your order is waiting for FlashX account funds and will be retried "
+                "automatically while you wait. You will not be charged again."
             )
             message_status = "order-pending"
         else:
