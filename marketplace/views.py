@@ -251,7 +251,10 @@ def rental_history(request):
                 )
             )
             order_target = f" for {customer_email}" if customer_email else ""
-            details = f"Your {request_type}{order_target} is awaiting processing."
+            details = (
+                f"Your {request_type}{order_target} is awaiting manual "
+                "fulfillment by staff."
+            )
         elif supplier_order and supplier_order.status == SupplierOrder.Status.SUBMITTING:
             order_target = f" for {customer_email}" if customer_email else ""
             details = f"Your order{order_target} is being submitted to the supplier."
@@ -518,18 +521,31 @@ def sync_supplier_catalog(request, supplier_id):
         messages.error(request, "Only REST API suppliers can sync a catalog.")
     else:
         try:
-            created_count, updated_count = sync_flashx_catalog(supplier)
+            created_count, updated_count, skipped_types = sync_flashx_catalog(supplier)
         except (ImproperlyConfigured, SupplierConnectionError) as error:
             messages.error(request, f"Supplier catalog sync failed: {error}")
         else:
-            messages.success(
-                request,
+            summary = (
                 f"Catalog synced: {created_count} new service"
                 f"{'s' if created_count != 1 else ''} hidden until priced; "
                 f"{updated_count} existing service"
                 f"{'s' if updated_count != 1 else ''} updated. Existing customer "
-                "prices were preserved.",
+                "prices were preserved."
             )
+            if skipped_types:
+                skipped_summary = "; ".join(skipped_types[:5])
+                if len(skipped_types) > 5:
+                    skipped_summary += (
+                        f"; and {len(skipped_types) - 5} more skipped service(s)"
+                    )
+                messages.warning(
+                    request,
+                    f"{summary} {len(skipped_types)} catalog service(s) were skipped: "
+                    f"{skipped_summary}. Supported service types can be added manually "
+                    "using the exact FlashX service ID; other types need API support.",
+                )
+            else:
+                messages.success(request, summary)
     return redirect("supplier_manager")
 
 
@@ -1203,18 +1219,6 @@ def buy_supplier_offer(request, offer_id):
         offer.supplier.integration_type == Supplier.IntegrationType.MANUAL
     )
     is_activation = offer.offer_type == SupplierOffer.OfferType.ACTIVATION
-    if manual_fulfillment and is_activation:
-        messages.error(
-            request,
-            "This activation is not connected to the FlashX API and cannot be submitted.",
-        )
-        return _action_redirect(request)
-    if manual_fulfillment and offer.offer_type == SupplierOffer.OfferType.CREDITS:
-        messages.error(
-            request,
-            "This credit offer is not connected to the FlashX API and cannot be submitted.",
-        )
-        return _action_redirect(request)
     submitted_at = timezone.now()
     with transaction.atomic():
         wallet, _ = Wallet.objects.select_for_update().get_or_create(user=request.user)
@@ -1261,9 +1265,19 @@ def buy_supplier_offer(request, offer_id):
         )
     if manual_fulfillment:
         message_level = messages.INFO
+        request_type = (
+            "activation"
+            if is_activation
+            else (
+                "rental"
+                if offer.offer_type == SupplierOffer.OfferType.RENTAL
+                else "credit order"
+            )
+        )
+        order_target = f" for {customer_email}" if customer_email else ""
         message = (
-            f"Your rental request for {customer_email or 'the account'} "
-            "is awaiting fulfillment."
+            f"Your {request_type}{order_target} is awaiting manual fulfillment "
+            "by staff."
         )
         message_status = "order-pending"
     else:

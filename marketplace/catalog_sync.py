@@ -18,7 +18,9 @@ _ENVELOPE_KEYS = ("data", "services", "catalog", "items", "products", "result")
 _OFFER_TYPES = {
     "rent": SupplierOffer.OfferType.RENTAL,
     "rental": SupplierOffer.OfferType.RENTAL,
+    "rentals": SupplierOffer.OfferType.RENTAL,
     "activation": SupplierOffer.OfferType.ACTIVATION,
+    "activations": SupplierOffer.OfferType.ACTIVATION,
     "credits": SupplierOffer.OfferType.CREDITS,
     "credit": SupplierOffer.OfferType.CREDITS,
 }
@@ -33,26 +35,64 @@ def _read_field(item, names):
     return ""
 
 
-def _catalog_rows(payload):
+def _catalog_rows(payload, inferred_type=None):
+    rows = []
     if isinstance(payload, list):
         if payload and all(isinstance(item, dict) for item in payload):
-            return payload
+            is_service_list = inferred_type is not None or any(
+                _read_field(item, _FIELD_NAMES["service_id"])
+                and _read_field(item, _FIELD_NAMES["name"])
+                and _read_field(item, _FIELD_NAMES["offer_type"])
+                for item in payload
+            )
+            if is_service_list:
+                for item in payload:
+                    if inferred_type and not _read_field(
+                        item,
+                        _FIELD_NAMES["offer_type"],
+                    ):
+                        item = {**item, "type": inferred_type}
+                    rows.append(item)
+                return rows
         for item in payload:
             try:
-                return _catalog_rows(item)
+                rows.extend(_catalog_rows(item, inferred_type))
             except SupplierConnectionError:
                 continue
     elif isinstance(payload, dict):
-        if all(_read_field(payload, _FIELD_NAMES[key]) for key in ("service_id", "offer_type", "name", "duration")):
+        if all(
+            _read_field(payload, _FIELD_NAMES[key])
+            for key in ("service_id", "name")
+        ) and (
+            _read_field(payload, _FIELD_NAMES["offer_type"])
+            or inferred_type is not None
+        ):
+            if inferred_type and not _read_field(
+                payload,
+                _FIELD_NAMES["offer_type"],
+            ):
+                payload = {**payload, "type": inferred_type}
             return [payload]
-        for key in _ENVELOPE_KEYS:
-            if key in payload:
-                try:
-                    return _catalog_rows(payload[key])
-                except SupplierConnectionError:
-                    continue
+        preferred_items = [
+            (key, payload[key])
+            for key in _ENVELOPE_KEYS
+            if key in payload
+        ]
+        nested_items = [
+            (key, value)
+            for key, value in payload.items()
+            if key not in _ENVELOPE_KEYS
+        ]
+        for key, value in preferred_items + nested_items:
+            category_type = _OFFER_TYPES.get(str(key).casefold(), inferred_type)
+            try:
+                rows.extend(_catalog_rows(value, category_type))
+            except SupplierConnectionError:
+                continue
+    if rows:
+        return rows
     raise SupplierConnectionError(
-        "FlashX catalog did not contain a service list with ID, type, name, and duration."
+        "FlashX catalog did not contain a service list with ID, type, and name."
     )
 
 
@@ -61,15 +101,20 @@ def _normalize_service(item):
     raw_type = _read_field(item, _FIELD_NAMES["offer_type"]).casefold()
     name = _read_field(item, _FIELD_NAMES["name"])
     duration = _read_field(item, _FIELD_NAMES["duration"])
-    if not all((service_id, raw_type, name, duration)):
+    period = _read_field(item, ("period", "duration_unit", "durationUnit"))
+    if duration and period:
+        duration = f"{duration} {period}"
+    if not all((service_id, raw_type, name)):
         raise SupplierConnectionError(
-            "A FlashX catalog service is missing its ID, type, name, or duration."
+            "A FlashX catalog service is missing its ID, type, or name."
         )
 
     offer_type = _OFFER_TYPES.get(raw_type)
     if offer_type is None:
+        return None
+    if not duration:
         raise SupplierConnectionError(
-            f"FlashX catalog contains unsupported service type: {raw_type}."
+            "A supported FlashX catalog service is missing its duration."
         )
     description = _read_field(item, _FIELD_NAMES["description"])
     if not description:
@@ -118,7 +163,32 @@ def sync_flashx_catalog(supplier):
     if supplier.integration_type != Supplier.IntegrationType.REST:
         raise SupplierConnectionError("Only REST API suppliers can sync a catalog.")
     payload = fetch_flashx_catalog(supplier)
-    services = [_normalize_service(item) for item in _catalog_rows(payload)]
+    services = []
+    skipped_services = []
+    for item in _catalog_rows(payload):
+        try:
+            service = _normalize_service(item)
+        except SupplierConnectionError as error:
+            label = (
+                _read_field(item, _FIELD_NAMES["name"])
+                or _read_field(item, _FIELD_NAMES["service_id"])
+                or "Unknown service"
+            )
+            skipped_services.append(f"{label}: {error}")
+            continue
+        if service is None:
+            label = (
+                _read_field(item, _FIELD_NAMES["name"])
+                or _read_field(item, _FIELD_NAMES["service_id"])
+                or "Unknown service"
+            )
+            raw_type = _read_field(item, _FIELD_NAMES["offer_type"]).casefold()
+            skipped_services.append(
+                f"{label}: unsupported service type '{raw_type}'"
+            )
+        else:
+            services.append(service)
+
     service_ids = [service["service_id"] for service in services]
     if len(service_ids) != len(set(service_ids)):
         raise SupplierConnectionError("FlashX catalog contains duplicate service IDs.")
@@ -172,4 +242,4 @@ def sync_flashx_catalog(supplier):
                     supplier_product_code=previous_service_id,
                 ).update(supplier_product_code=service["service_id"])
             updated_count += 1
-    return created_count, updated_count
+    return created_count, updated_count, tuple(skipped_services)

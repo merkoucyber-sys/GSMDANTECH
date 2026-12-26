@@ -8,6 +8,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from marketplace.forms import SupplierOfferCreateForm
 from marketplace.models import Supplier, SupplierOffer, SupplierOrder
 from marketplace.order_services import process_due_supplier_orders
 from marketplace.supplier_api import FlashXOrderResult
@@ -174,3 +175,56 @@ class FlashXRentalReplyTests(TestCase):
         self.assertEqual(result.provider_reference, "FX-90")
         self.assertEqual(result.rental_username, "rental-user")
         self.assertEqual(result.rental_password, "rental-pass-01")
+
+
+class ManualSupplierCheckoutTests(TestCase):
+    def test_manual_activations_and_credits_are_not_sent_to_flashx(self):
+        user = get_user_model().objects.create_user(
+            username="manual-customer",
+            email="manual-customer@example.com",
+            password="test-password",
+        )
+        wallet = Wallet.objects.get(user=user)
+        wallet.balance = Decimal("50.00")
+        wallet.save(update_fields=("balance", "updated_at"))
+        supplier = Supplier.objects.create(
+            name="Other supplier",
+            integration_type=Supplier.IntegrationType.MANUAL,
+        )
+        self.client.force_login(user)
+
+        with patch("marketplace.views.submit_supplier_order_now") as submit_order:
+            for offer_type, name in (
+                (SupplierOffer.OfferType.ACTIVATION, "Other activation"),
+                (SupplierOffer.OfferType.CREDITS, "Other credits"),
+            ):
+                offer_form = SupplierOfferCreateForm(data={
+                    "supplier": supplier.pk,
+                    "name": name,
+                    "offer_type": offer_type,
+                    "duration": "1 month",
+                    "description": name,
+                    "service_id": "",
+                    "price": "10.00",
+                    "is_active": "on",
+                })
+                self.assertTrue(offer_form.is_valid(), offer_form.errors)
+                offer = offer_form.save()
+                response = self.client.post(
+                    reverse("buy_supplier_offer", args=(offer.pk,)),
+                    {
+                        "customer_email": "service@example.com",
+                        "next": "/",
+                    },
+                )
+
+                self.assertRedirects(response, "/")
+                order = SupplierOrder.objects.get(offer=offer)
+                self.assertEqual(order.status, SupplierOrder.Status.PROCESSING)
+                self.assertEqual(order.transaction.status, Transaction.Status.PENDING)
+                self.assertIn("Awaiting manual fulfillment", order.status_message)
+                self.assertEqual(offer.customer_delivery_label, "Manual processing")
+
+        submit_order.assert_not_called()
+        wallet.refresh_from_db()
+        self.assertEqual(wallet.balance, Decimal("30.00"))

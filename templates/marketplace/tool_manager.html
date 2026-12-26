@@ -116,7 +116,7 @@
             <div class="panel-heading">
                 <div><span class="panel-kicker">Supplier catalog</span><h2>Add a supplier offer</h2></div>
             </div>
-            <p class="demo-note">Choose an active supplier and set the customer price. For API suppliers, enter the exact catalog service ID. For requests you will fulfill manually, choose a Manual fulfillment supplier and leave the service ID blank; requests go directly to staff review. Visible offers appear in the customer catalog.</p>
+            <p class="demo-note">Choose an active supplier and set the customer price. For FlashX API offers, enter the exact service ID and choose a supported service type (rental, activation, or credits). For requests you will fulfill manually, choose a Manual fulfillment supplier and leave the service ID blank; requests go directly to staff review. Visible offers appear in the customer catalog.</p>
             <form method="post" class="tool-product-form">
                 {% csrf_token %}
                 <input type="hidden" name="form_type" value="supplier_offer">

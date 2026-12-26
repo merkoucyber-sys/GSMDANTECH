@@ -173,6 +173,14 @@ class SupplierOffer(models.Model):
     @property
     def customer_delivery_label(self):
         if (
+            self.supplier.integration_type == Supplier.IntegrationType.MANUAL
+            and self.offer_type in (
+                self.OfferType.ACTIVATION,
+                self.OfferType.CREDITS,
+            )
+        ):
+            return "Manual processing"
+        if (
             self.offer_type == self.OfferType.RENTAL
             and self.supplier.integration_type == Supplier.IntegrationType.REST
         ):
