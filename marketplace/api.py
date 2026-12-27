@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.validators import validate_email
 from django.http import JsonResponse
+from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
@@ -15,6 +16,7 @@ from accounts.api_keys import hash_api_key
 from accounts.models import ResellerAPIKey
 from wallet.models import Wallet
 
+from .api_config import public_api_base_url, reseller_api_is_enabled
 from .forms import CreditPurchaseForm
 from .models import SupplierOffer, SupplierOrder
 from .order_services import (
@@ -51,9 +53,23 @@ def api_methods(*allowed_methods):
     return decorate
 
 
+@api_methods("GET")
+def api_docs(request):
+    return render(request, "marketplace/api_docs.html", {
+        "api_base_url": public_api_base_url(),
+        "api_enabled": reseller_api_is_enabled(),
+    })
+
+
 def reseller_api_auth(view):
     @wraps(view)
     def wrapped(request, *args, **kwargs):
+        if not reseller_api_is_enabled():
+            return _api_error(
+                "api_disabled",
+                "The GSMDANTECH reseller API is temporarily disabled.",
+                503,
+            )
         authorization = request.headers.get("Authorization", "")
         scheme, separator, token = authorization.partition(" ")
         if (

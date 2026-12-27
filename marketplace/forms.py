@@ -3,9 +3,53 @@ from django.contrib.auth import get_user_model
 from django.utils.text import slugify
 from urllib.parse import urlparse
 
-from .models import Supplier, SupplierOffer, ToolAccessAccount, ToolProduct
+from .models import (
+    ResellerAPISettings,
+    Supplier,
+    SupplierOffer,
+    ToolAccessAccount,
+    ToolProduct,
+)
 
 User = get_user_model()
+
+
+class ResellerAPISettingsForm(forms.ModelForm):
+    class Meta:
+        model = ResellerAPISettings
+        fields = ("public_site_url", "is_enabled")
+        labels = {
+            "public_site_url": "Public site base URL",
+            "is_enabled": "Enable reseller API",
+        }
+        help_texts = {
+            "public_site_url": (
+                "HTTPS origin only, for example https://gsmdantech.up.railway.app. "
+                "The /api/v1/ path is added automatically."
+            ),
+        }
+        widgets = {
+            "public_site_url": forms.URLInput(
+                attrs={"placeholder": "https://gsmdantech.up.railway.app"},
+            ),
+        }
+
+    def clean_public_site_url(self):
+        value = self.cleaned_data["public_site_url"].strip()
+        parsed = urlparse(value)
+        if (
+            parsed.scheme.lower() != "https"
+            or not parsed.netloc
+            or parsed.path not in ("", "/")
+            or parsed.query
+            or parsed.fragment
+            or parsed.username
+            or parsed.password
+        ):
+            raise forms.ValidationError(
+                "Enter an HTTPS site origin only, without a path or credentials."
+            )
+        return value.rstrip("/")
 
 
 class ToolProductForm(forms.ModelForm):

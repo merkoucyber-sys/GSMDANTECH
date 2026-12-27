@@ -22,7 +22,10 @@
             <a href="{% url 'payment_instructions_manager' %}"><span>▣</span> Payment details</a>
             <a href="{% url 'manual_deposit_manager' %}"><span>◇</span> Deposit claims</a>
             <a href="{% url 'supplier_order_manager' %}"><span>↻</span> Supplier orders</a>
-            {% if request.user.is_superuser %}<a href="{% url 'supplier_manager' %}"><span>▤</span> Suppliers</a>{% endif %}
+            {% if request.user.is_superuser %}
+                <a href="{% url 'supplier_manager' %}"><span>▤</span> Suppliers</a>
+                <a href="{% url 'reseller_api_manager' %}"><span>⌘</span> Reseller API</a>
+            {% endif %}
         </nav>
         <div class="sidebar-bottom">
             <a href="{% url 'dashboard' %}"><span>◫</span> Client view</a>
@@ -64,6 +67,9 @@
                     {% if request.user.is_superuser %}
                         <a class="admin-quick-action" href="{% url 'supplier_manager' %}">
                             Add supplier
+                        </a>
+                        <a class="admin-quick-action" href="{% url 'reseller_api_manager' %}">
+                            Manage reseller API
                         </a>
                     {% endif %}
                 </nav>

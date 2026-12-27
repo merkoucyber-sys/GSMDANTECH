@@ -1,10 +1,16 @@
 # GSMDANTECH Reseller API
 
-The version 1 API is available at:
+The version 1 API base URL is configurable by a GSMDANTECH superuser. The
+default is:
 
 ```text
 https://gsmdantech.up.railway.app/api/v1/
 ```
+
+To change it, open **Admin dashboard → Reseller API → Connection settings** and
+enter the HTTPS site origin only, such as `https://api.example.com`. The
+`/api/v1/` path is added automatically. The same page can disable API requests;
+public documentation remains available while the API is disabled.
 
 All endpoints require a reseller API key. Sign in to GSMDANTECH and open
 **Account → Manage API access** to generate or revoke your key. A newly
@@ -81,7 +87,8 @@ Errors use this JSON shape:
 Common HTTP statuses include `400` for invalid input, `401` for an absent or
 invalid key, `402` for insufficient wallet funds, `403` for a non-reseller
 account, `404` for an unavailable offer or an order not owned by you, `409`
-for an idempotency conflict, and `415` when an order body is not JSON.
+for an idempotency conflict, `415` when an order body is not JSON, and `503`
+when a superuser has temporarily disabled the API.
 
 The API currently supports server-to-server callers. Do not expose bearer keys
 to browser-based clients.

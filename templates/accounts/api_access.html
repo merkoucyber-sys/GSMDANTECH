@@ -34,9 +34,22 @@
         {% endif %}
 
         <section class="panel account-panel">
-            <div class="panel-heading"><div><span class="panel-kicker">Reseller API</span><h2>Your API key</h2></div></div>
-            <p>Use this key from your own secure server to access your catalog, wallet, and orders. API orders use your GSMDANTECH wallet and the same supplier fulfillment rules as website orders.</p>
+            <div class="panel-heading"><div><span class="panel-kicker">GSMDANTECH supplier API</span><h2>Connect your reseller account</h2></div></div>
+            <p>Use these connection details to add GSMDANTECH to your own server-side software. Catalog sync reads our published offers; orders placed with your key are charged to your GSMDANTECH wallet.</p>
+            <dl class="wallet-top-up-summary">
+                <div><dt>Base URL</dt><dd><code>{{ api_base_url }}</code></dd></div>
+                <div><dt>Catalog sync</dt><dd><code>GET /catalog/</code></dd></div>
+                <div><dt>Wallet balance</dt><dd><code>GET /wallet/</code></dd></div>
+                <div><dt>Place order</dt><dd><code>POST /orders/</code></dd></div>
+                <div><dt>Order history/status</dt><dd><code>GET /orders/</code> or <code>GET /orders/{order_id}/</code></dd></div>
+                <div><dt>API username</dt><dd>{{ request.user.email }}</dd></div>
+                <div><dt>Authentication</dt><dd><code>Authorization: Bearer &lt;your API key&gt;</code></dd></div>
+            </dl>
+            {% if not api_enabled %}
+                <div class="admin-alert error">The reseller API is currently disabled by an administrator. API requests will not be accepted.</div>
+            {% endif %}
             <p class="demo-note">Keep your key secret. Do not place it in a browser, mobile app, public repository, or URL. The full key is shown only when you generate it. Generating a new key immediately revokes the old one.</p>
+            <p><a href="{% url 'api_docs' %}">View API documentation</a></p>
 
             {% if generated_api_key %}
                 <div class="admin-alert success">

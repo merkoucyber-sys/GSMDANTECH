@@ -490,6 +490,15 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .trend.positive { color: #55a77c; }
 .dashboard-grid { display: grid; grid-template-columns: 1.65fr 1fr; gap: 16px; margin-top: 16px; }
 .panel { border: 1px solid var(--line); border-radius: 14px; background: white; box-shadow: 0 7px 22px rgba(37,76,48,.035); }
+.api-docs-page { width: min(960px, calc(100% - 32px)); margin: 42px auto; color: var(--ink); }
+.api-docs-page .panel { margin-bottom: 16px; padding: 24px; line-height: 1.65; }
+.api-docs-page .panel h1,
+.api-docs-page .panel h2 { font-family: "Manrope"; }
+.api-docs-page .panel h1 { margin: 6px 0 12px; font-size: clamp(25px, 4vw, 36px); }
+.api-docs-page .panel h2 { margin: 0 0 10px; font-size: 19px; }
+.api-docs-page pre { overflow-x: auto; padding: 14px; border-radius: 8px; background: #f1f8f2; }
+.api-docs-page code { overflow-wrap: anywhere; }
+.api-docs-page li { margin: 8px 0; }
 .panel-heading { height: 82px; padding: 18px 22px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .panel-kicker { color: #9aa0af; font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
 .panel-heading h2 { margin: 4px 0 0; font-family: "Manrope"; font-size: 17px; }

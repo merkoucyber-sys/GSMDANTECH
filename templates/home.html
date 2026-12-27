@@ -11,6 +11,7 @@
             <a class="active" href="{% url 'home' %}">Home</a>
             <a href="#activations">Activations/Credit Refilling</a>
             <a href="#rentals">Tools to Rent &amp; Remote</a>
+            <a href="{% url 'api_docs' %}">API Docs</a>
             <span class="home-nav-disabled" aria-disabled="true">IMEI/FRP IDs</span>
             <details class="home-service-menu">
                 <summary>Service List <span aria-hidden="true">⌄</span></summary>
@@ -143,7 +144,7 @@
             <div class="home-footer-brand"><a class="home-brand" href="{% url 'home' %}"><span>G</span></a><strong>GSMDANTECH</strong><p>Phone repair services and tools, all in one place.</p></div>
             <div><h3>Company</h3><a href="{% url 'home' %}">Home</a><a href="{% url 'register' %}">Create account</a><a href="{% url 'login' %}">Log in</a></div>
             <div><h3>Services</h3><a href="{% url 'home' %}#activations">Activations &amp; credits</a><a href="{% url 'home' %}#rentals">Tool rentals</a><a href="{% url 'wallet' %}">Wallet top up</a></div>
-            <div><h3>Support</h3><a href="mailto:ifo@gsmdantech.com">Email us</a><a href="https://t.me/DANTECH2" target="_blank" rel="noopener noreferrer">Telegram</a><a href="https://wa.me/254700269517" target="_blank" rel="noopener noreferrer">WhatsApp</a></div>
+            <div><h3>Support</h3><a href="{% url 'api_docs' %}">Reseller API</a><a href="mailto:ifo@gsmdantech.com">Email us</a><a href="https://t.me/DANTECH2" target="_blank" rel="noopener noreferrer">Telegram</a><a href="https://wa.me/254700269517" target="_blank" rel="noopener noreferrer">WhatsApp</a></div>
         </div>
         <div class="home-footer-copyright">© 2026 GSMDANTECH. All rights reserved. <span>Wallet accounting is maintained in USDT.</span></div>
     </footer>

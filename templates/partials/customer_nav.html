@@ -6,6 +6,7 @@
         <a href="{% url 'home' %}">Home</a>
         <a href="{% url 'home' %}#activations">Activations/Credit Refilling</a>
         <a href="{% url 'home' %}#rentals">Tools to Rent &amp; Remote</a>
+        <a href="{% url 'api_docs' %}">API Docs</a>
         <span class="customer-nav-disabled" aria-disabled="true">IMEI/FRP Services</span>
         <details class="customer-service-menu">
             <summary>Service List <span aria-hidden="true">⌄</span></summary>
@@ -28,6 +29,9 @@
             <a href="{% url 'rental_history' %}">Order History</a>
             <a href="{% url 'wallet' %}">Add Balance</a>
             <a href="{% url 'account' %}">Profile</a>
+            {% if request.user.role == "reseller" and not request.user.is_staff %}
+                <a href="{% url 'api_access' %}">API access</a>
+            {% endif %}
             <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Logout</button></form>
         </div>
     </details>

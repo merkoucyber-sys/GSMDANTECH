@@ -13,6 +13,9 @@
             <a href="{% url 'wallet' %}"><span>◇</span> Wallet</a>
             <a href="{% url 'rental_history' %}"><span>▦</span> Rentals</a>
             <a class="active" href="{% url 'account' %}"><span>◎</span> Account</a>
+            {% if request.user.role == "reseller" and not request.user.is_staff %}
+                <a href="{% url 'api_access' %}"><span>⌘</span> API access</a>
+            {% endif %}
         </nav>
         <div class="sidebar-bottom">
             <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit"><span>↪</span> Sign out</button></form>

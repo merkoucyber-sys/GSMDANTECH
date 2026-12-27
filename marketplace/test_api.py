@@ -9,7 +9,12 @@ from django.urls import reverse
 
 from accounts.api_keys import hash_api_key, issue_reseller_api_key
 from accounts.models import ResellerAPIKey
-from marketplace.models import Supplier, SupplierOffer, SupplierOrder
+from marketplace.models import (
+    ResellerAPISettings,
+    Supplier,
+    SupplierOffer,
+    SupplierOrder,
+)
 from marketplace.supplier_api import SupplierOrderResult
 from wallet.models import Transaction, Wallet
 
@@ -50,6 +55,37 @@ class ResellerApiTests(TestCase):
             price=Decimal("2.00"),
             is_active=True,
         )
+
+    def test_public_api_docs_show_endpoints_and_key_management(self):
+        response = self.client.get(reverse("api_docs"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "GSMDANTECH Reseller API")
+        self.assertContains(response, "Connect your application")
+        self.assertContains(response, "GET /api/v1/catalog/")
+        self.assertContains(response, "POST /api/v1/orders/")
+        self.assertContains(response, "Sign in to generate an API key")
+        self.assertContains(self.client.get(reverse("home")), "API Docs")
+
+    def test_public_api_docs_have_documentation_alias(self):
+        response = self.client.get(reverse("api_documentation"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Connect your application")
+
+    def test_reseller_dashboard_exposes_api_key_and_supplier_connection_details(self):
+        self.client.force_login(self.user)
+
+        dashboard = self.client.get(reverse("dashboard"))
+        self.assertContains(dashboard, "API access")
+
+        access_page = self.client.get(reverse("api_access"))
+        self.assertContains(access_page, "GSMDANTECH supplier API")
+        self.assertContains(access_page, "https://gsmdantech.up.railway.app/api/v1/")
+        self.assertContains(access_page, "GET /catalog/")
+        self.assertContains(access_page, "POST /orders/")
+        self.assertContains(access_page, self.user.email)
+        self.assertContains(access_page, "charged to your GSMDANTECH wallet")
 
     def api_get(self, url, key=None, **extra):
         return self.client.get(
@@ -281,3 +317,85 @@ class ResellerApiTests(TestCase):
         revoked = self.client.post(access_url, {"action": "revoke"})
         self.assertEqual(revoked.status_code, 302)
         self.assertFalse(ResellerAPIKey.objects.filter(user=self.user).exists())
+
+    def test_superuser_can_configure_api_url_and_disable_api(self):
+        admin = get_user_model().objects.create_superuser(
+            username="api-admin",
+            email="api-admin@example.com",
+            password="test-password",
+        )
+        self.client.force_login(admin)
+        manager_url = reverse("reseller_api_manager")
+
+        page = self.client.get(manager_url)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Connection settings")
+        self.assertContains(page, self.user.email)
+        self.assertContains(
+            self.client.get(reverse("admin_dashboard")),
+            manager_url,
+        )
+
+        saved = self.client.post(
+            manager_url,
+            {
+                "action": "save_settings",
+                "public_site_url": "https://api.gsmdantech.example/",
+            },
+        )
+
+        self.assertRedirects(saved, manager_url)
+        api_settings = ResellerAPISettings.objects.get(pk=1)
+        self.assertEqual(api_settings.public_site_url, "https://api.gsmdantech.example")
+        self.assertFalse(api_settings.is_enabled)
+
+        docs = self.client.get(reverse("api_docs"))
+        self.assertContains(docs, "https://api.gsmdantech.example/api/v1/")
+        self.assertContains(docs, "temporarily disabled")
+        disabled_response = self.api_get(reverse("api_catalog"))
+        self.assertEqual(disabled_response.status_code, 503)
+        self.assertEqual(disabled_response.json()["error"]["code"], "api_disabled")
+
+    def test_superuser_can_rotate_and_revoke_reseller_key(self):
+        admin = get_user_model().objects.create_superuser(
+            username="key-admin",
+            email="key-admin@example.com",
+            password="test-password",
+        )
+        previous_key = self.api_key
+        self.client.force_login(admin)
+        manager_url = reverse("reseller_api_manager")
+
+        generated = self.client.post(
+            manager_url,
+            {"action": "generate_key", "user_id": self.user.pk},
+        )
+
+        self.assertEqual(generated.status_code, 200)
+        self.assertContains(generated, "Copy this API key now")
+        new_token = generated.context["generated_api_key"]
+        self.assertNotEqual(new_token, previous_key)
+        saved_key = ResellerAPIKey.objects.get(user=self.user)
+        self.assertEqual(saved_key.key_hash, hash_api_key(new_token))
+        self.assertNotEqual(saved_key.key_hash, hash_api_key(previous_key))
+
+        revoked = self.client.post(
+            manager_url,
+            {"action": "revoke_key", "user_id": self.user.pk},
+        )
+        self.assertRedirects(revoked, manager_url)
+        self.assertFalse(ResellerAPIKey.objects.filter(user=self.user).exists())
+
+    def test_non_superuser_cannot_manage_reseller_api(self):
+        staff_user = get_user_model().objects.create_user(
+            username="api-manager-staff",
+            email="api-manager-staff@example.com",
+            password="test-password",
+            is_staff=True,
+        )
+        self.client.force_login(staff_user)
+
+        response = self.client.get(reverse("reseller_api_manager"))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response["Location"])

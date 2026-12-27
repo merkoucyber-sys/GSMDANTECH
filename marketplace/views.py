@@ -2,6 +2,7 @@ import secrets
 from decimal import Decimal
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
@@ -11,12 +12,16 @@ from django.utils.dateparse import parse_datetime
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
+from accounts.api_keys import issue_reseller_api_key
+from accounts.models import ResellerAPIKey
+from .api_config import public_api_base_url
 from .catalog_sync import sync_supplier_catalog as sync_supplier_catalog_data
 from .forms import (
     CreditPurchaseForm,
     ResellerPriceForm,
+    ResellerAPISettingsForm,
     SupplierForm,
     SupplierOfferCreateForm,
     SupplierOfferForm,
@@ -26,6 +31,7 @@ from .forms import (
 from .models import (
     CreditBalance,
     Rental,
+    ResellerAPISettings,
     ResellerPrice,
     Supplier,
     SupplierOrder,
@@ -499,6 +505,90 @@ def delete_reseller_price(request, price_id):
 @user_passes_test(lambda user: user.is_active and user.is_superuser, login_url="login")
 def supplier_manager(request):
     return _supplier_form_view(request)
+
+
+def _reseller_api_manager_context(
+    settings_form,
+    generated_api_key="",
+    generated_for="",
+):
+    user_model = get_user_model()
+    return {
+        "form": settings_form,
+        "api_base_url": public_api_base_url(),
+        "resellers": user_model.objects.filter(
+            role=user_model.Role.RESELLER,
+            is_staff=False,
+        ).select_related("api_key").order_by("email"),
+        "generated_api_key": generated_api_key,
+        "generated_for": generated_for,
+    }
+
+
+@user_passes_test(lambda user: user.is_active and user.is_superuser, login_url="login")
+@require_http_methods(["GET", "POST"])
+def reseller_api_manager(request):
+    api_settings, _ = ResellerAPISettings.objects.get_or_create(pk=1)
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "save_settings":
+            form = ResellerAPISettingsForm(
+                request.POST,
+                instance=api_settings,
+            )
+            if form.is_valid():
+                form.save()
+                messages.success(
+                    request,
+                    "Reseller API settings have been saved.",
+                )
+                return redirect("reseller_api_manager")
+        elif action in ("generate_key", "revoke_key"):
+            user_model = get_user_model()
+            reseller = user_model.objects.filter(
+                pk=request.POST.get("user_id"),
+                role=user_model.Role.RESELLER,
+                is_staff=False,
+            ).first()
+            if reseller is None:
+                messages.error(
+                    request,
+                    "Choose a reseller account to manage its API key.",
+                )
+                return redirect("reseller_api_manager")
+
+            if action == "generate_key":
+                if not reseller.is_active:
+                    messages.error(
+                        request,
+                        "An API key can only be generated for an active reseller.",
+                    )
+                    return redirect("reseller_api_manager")
+                generated_api_key = issue_reseller_api_key(reseller)
+                return render(
+                    request,
+                    "marketplace/reseller_api_manager.html",
+                    _reseller_api_manager_context(
+                        ResellerAPISettingsForm(instance=api_settings),
+                        generated_api_key,
+                        reseller.email,
+                    ),
+                )
+
+            ResellerAPIKey.objects.filter(user=reseller).delete()
+            messages.success(request, f"API key revoked for {reseller.email}.")
+            return redirect("reseller_api_manager")
+        else:
+            messages.error(request, "Unsupported reseller API action.")
+            return redirect("reseller_api_manager")
+    else:
+        form = ResellerAPISettingsForm(instance=api_settings)
+
+    return render(
+        request,
+        "marketplace/reseller_api_manager.html",
+        _reseller_api_manager_context(form),
+    )
 
 
 @user_passes_test(lambda user: user.is_active and user.is_superuser, login_url="login")

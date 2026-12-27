@@ -34,6 +34,10 @@
                 <span class="brand-mark">G</span><span>GSMDANTECH</span>
             </a>
             {% include "partials/contact_links.html" with contact_class="footer-contact" %}
+            <a class="contact-link" href="{% url 'api_docs' %}">
+                <span class="contact-link-label">Developer</span>
+                <span>API documentation</span>
+            </a>
             <small>© 2026 @GsmDantech. All rights reserved.</small>
         </footer>
     {% endblock %}

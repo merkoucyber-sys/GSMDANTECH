@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+
+{% block title %}Reseller API — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell admin-shell tool-marketplace-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'admin_dashboard' %}">
+            <span class="brand-mark">G</span><span>GSMDANTECH</span>
+        </a>
+        <nav class="side-nav" aria-label="Administration navigation">
+            {% include "partials/dashboard_home_link.html" %}
+            <a href="{% url 'admin_dashboard' %}"><span>⌂</span> Overview</a>
+            <a href="{% url 'tool_product_manager' %}"><span>＋</span> Manage tools</a>
+            <a href="{% url 'supplier_manager' %}"><span>▣</span> Suppliers</a>
+            <a href="{% url 'reseller_price_manager' %}"><span>◇</span> Reseller prices</a>
+            <a class="active" href="{% url 'reseller_api_manager' %}"><span>⌘</span> Reseller API</a>
+        </nav>
+        <div class="sidebar-bottom">
+            <a href="{% url 'dashboard' %}"><span>◫</span> Client view</a>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit"><span>↪</span> Sign out</button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation">☰</button>
+            <div><p>Administration</p><h1>Reseller API</h1></div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+
+        {% if messages %}
+            {% for message in messages %}<div class="admin-alert {{ message.tags }}">{{ message }}</div>{% endfor %}
+        {% endif %}
+
+        {% if generated_api_key %}
+            <section class="panel account-panel">
+                <div class="panel-heading">
+                    <div><span class="panel-kicker">One-time display</span><h2>New key for {{ generated_for }}</h2></div>
+                </div>
+                <div class="admin-alert success">
+                    <strong>Copy this API key now. It will not be shown again.</strong>
+                    <p><code>{{ generated_api_key }}</code></p>
+                </div>
+            </section>
+        {% endif %}
+
+        <section class="panel tool-manager-add">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Global configuration</span><h2>Connection settings</h2></div>
+            </div>
+            <form method="post" class="tool-product-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_settings">
+                {% if form.non_field_errors %}<div class="form-alert">{{ form.non_field_errors }}</div>{% endif %}
+                <div class="tool-product-fields">
+                    <div class="tool-product-field">
+                        {{ form.public_site_url.label_tag }}{{ form.public_site_url }}
+                        {% if form.public_site_url.help_text %}<small>{{ form.public_site_url.help_text }}</small>{% endif %}
+                        {{ form.public_site_url.errors }}
+                    </div>
+                    <div class="tool-product-field">
+                        {{ form.is_enabled }} {{ form.is_enabled.label_tag }}
+                        {{ form.is_enabled.errors }}
+                    </div>
+                </div>
+                <p class="demo-note">Active endpoint base URL: <code>{{ api_base_url }}</code>. Disabling the API blocks authenticated API requests but leaves public documentation available.</p>
+                <div class="tool-product-form-actions">
+                    <button class="button button-small" type="submit">Save API settings</button>
+                    <a class="action-button" href="{% url 'api_docs' %}" target="_blank" rel="noopener">View public docs</a>
+                </div>
+            </form>
+        </section>
+
+        <section class="panel transactions-panel">
+            <div class="panel-heading">
+                <div><span class="panel-kicker">Reseller credentials</span><h2>Manage API keys</h2></div>
+            </div>
+            <p class="demo-note">Generating a key replaces and immediately revokes that reseller’s previous key. The full key is displayed only once.</p>
+            <div class="table-scroll">
+                <table class="admin-table">
+                    <thead><tr><th>Reseller</th><th>Account status</th><th>API key</th><th>Created</th><th>Last used</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        {% for reseller in resellers %}
+                            <tr>
+                                <td>{{ reseller.email }}</td>
+                                <td>{% if reseller.is_active %}Active{% else %}Inactive{% endif %}</td>
+                                <td>
+                                    {% if reseller.api_key %}
+                                        <code>{{ reseller.api_key.key_prefix }}…</code>
+                                    {% else %}
+                                        No key
+                                    {% endif %}
+                                </td>
+                                <td>{% if reseller.api_key %}{{ reseller.api_key.created_at|date:"M j, Y H:i" }}{% else %}—{% endif %}</td>
+                                <td>{% if reseller.api_key.last_used_at %}{{ reseller.api_key.last_used_at|date:"M j, Y H:i" }}{% else %}Never{% endif %}</td>
+                                <td class="table-actions">
+                                    {% if reseller.is_active %}
+                                        <form method="post">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="user_id" value="{{ reseller.pk }}">
+                                            <button class="action-button" type="submit" name="action" value="generate_key">{% if reseller.api_key %}Regenerate{% else %}Generate key{% endif %}</button>
+                                        </form>
+                                    {% endif %}
+                                    {% if reseller.api_key %}
+                                        <form method="post">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="user_id" value="{{ reseller.pk }}">
+                                            <button class="action-button danger" type="submit" name="action" value="revoke_key">Revoke</button>
+                                        </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="6">No reseller accounts are available.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}

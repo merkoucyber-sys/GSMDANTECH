@@ -41,6 +41,8 @@ urlpatterns = [
     path('admin-panel/', views.admin_dashboard, name='admin_dashboard'),
     path('account/', views.account, name='account'),
     path('account/api-access/', views.api_access, name='api_access'),
+    path('api/', marketplace_api.api_docs, name='api_docs'),
+    path('api/docs/', marketplace_api.api_docs, name='api_documentation'),
     path('api/v1/catalog/', marketplace_api.api_catalog, name='api_catalog'),
     path('api/v1/wallet/', marketplace_api.api_wallet, name='api_wallet'),
     path('api/v1/orders/', marketplace_api.api_orders, name='api_orders'),
@@ -164,6 +166,11 @@ urlpatterns = [
         'admin-panel/suppliers/',
         marketplace_views.supplier_manager,
         name='supplier_manager',
+    ),
+    path(
+        'admin-panel/api-access/',
+        marketplace_views.reseller_api_manager,
+        name='reseller_api_manager',
     ),
     path(
         'admin-panel/suppliers/<int:supplier_id>/edit/',

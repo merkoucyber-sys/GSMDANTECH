@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}Reseller API — GSMDANTECH{% endblock %}
+
+{% block content %}
+<main class="api-docs-page">
+    <header class="panel">
+        <span class="panel-kicker">Developer documentation</span>
+        <h1>GSMDANTECH Reseller API</h1>
+        <p>Connect your server-side application to the GSMDANTECH catalog, wallet, and orders.</p>
+        <p><strong>Base URL:</strong> <code>{{ api_base_url }}</code></p>
+        {% if api_enabled %}
+            <p class="status-badge status-active">API enabled</p>
+        {% else %}
+            <p class="admin-alert error">The reseller API is temporarily disabled by an administrator.</p>
+        {% endif %}
+        {% if request.user.is_authenticated and request.user.role == "reseller" and not request.user.is_staff %}
+            <a class="button" href="{% url 'api_access' %}">Manage API key</a>
+        {% else %}
+            <a class="button" href="{% url 'login' %}?next={% url 'api_access' %}">Sign in to generate an API key</a>
+        {% endif %}
+    </header>
+
+    <section class="panel">
+        <h2>Connect your application</h2>
+        <ol>
+            <li>Sign in or register as a GSMDANTECH reseller.</li>
+            <li>Open <strong>Account → Manage API access</strong>, generate a key, and copy it. The full key is displayed only once.</li>
+            <li>Make API requests from your server using the bearer authorization header.</li>
+        </ol>
+        <pre><code>Authorization: Bearer gsmd_your_api_key</code></pre>
+        <p>Keep the key on your server. Do not place it in browser code, a mobile app, a public repository, or a URL.</p>
+        <p>Example: retrieve the published catalog from PowerShell or another command-line client:</p>
+        <pre><code>curl.exe -H "Authorization: Bearer gsmd_your_api_key" {{ api_base_url }}catalog/</code></pre>
+    </section>
+
+    <section class="panel">
+        <h2>Available endpoints</h2>
+        <ul>
+            <li><code>GET /api/v1/catalog/</code> — active offers and prices in USDT.</li>
+            <li><code>GET /api/v1/wallet/</code> — your wallet balance.</li>
+            <li><code>POST /api/v1/orders/</code> — place an order using your wallet.</li>
+            <li><code>GET /api/v1/orders/</code> — your order history; optional <code>?limit=1..100</code>.</li>
+            <li><code>GET /api/v1/orders/{order_id}/</code> — check one of your orders.</li>
+        </ul>
+        <p>Orders require a unique <code>Idempotency-Key</code> header so a network retry cannot charge you twice.</p>
+        <p>Place an order with the offer ID from the catalog. Use a new, unique idempotency key for every intended purchase:</p>
+        <pre><code>curl.exe -X POST {{ api_base_url }}orders/ `
+  -H "Authorization: Bearer gsmd_your_api_key" `
+  -H "Content-Type: application/json" `
+  -H "Idempotency-Key: my-order-001" `
+  -d "{\"offer_id\":12,\"customer_email\":\"customer@example.com\"}"</code></pre>
+        <p>Activation and other email-required offers need the provider account email. Orders debit your GSMDANTECH wallet and follow the same supplier fulfillment and refund rules as website orders. Completed orders may include the delivered login credentials.</p>
+    </section>
+
+    <section class="panel">
+        <h2>Response and errors</h2>
+        <p>Successful order requests return <code>201</code>; idempotent replays return <code>200</code>. Errors return JSON with an <code>error.code</code> and <code>error.message</code>. Common statuses include <code>401</code> for a missing/invalid key, <code>402</code> for insufficient wallet funds, <code>404</code> for unavailable offers or orders not owned by you, and <code>409</code> if an idempotency key is reused with different order details.</p>
+        <p>All order and wallet data is scoped to the reseller authenticated by the API key.</p>
+    </section>
+</main>
+{% endblock %}

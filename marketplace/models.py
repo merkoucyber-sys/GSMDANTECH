@@ -52,6 +52,22 @@ class Supplier(models.Model):
         return decrypt_secret(self.api_credentials_encrypted)
 
 
+class ResellerAPISettings(models.Model):
+    id = models.PositiveSmallIntegerField(
+        primary_key=True,
+        default=1,
+        editable=False,
+    )
+    public_site_url = models.URLField(
+        default="https://gsmdantech.up.railway.app",
+    )
+    is_enabled = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return "Reseller API settings"
+
+
 class ToolProduct(models.Model):
     class RentalDurationUnit(models.TextChoices):
         HOURS = "hours", "Hours"

@@ -11,6 +11,7 @@ from django.views.decorators.http import require_http_methods
 from .api_keys import issue_reseller_api_key
 from .forms import AccountForm, EmailOrUsernameAuthenticationForm, RegistrationForm
 from .models import ResellerAPIKey
+from marketplace.api_config import public_api_base_url, reseller_api_is_enabled
 from marketplace.models import (
     CreditBalance,
     Rental,
@@ -284,6 +285,8 @@ def api_access(request):
             return render(request, "accounts/api_access.html", {
                 "api_key_record": request.user.api_key,
                 "generated_api_key": generated_api_key,
+                "api_base_url": public_api_base_url(),
+                "api_enabled": reseller_api_is_enabled(),
             })
         if action == "revoke":
             ResellerAPIKey.objects.filter(user=request.user).delete()
@@ -293,4 +296,6 @@ def api_access(request):
 
     return render(request, "accounts/api_access.html", {
         "api_key_record": ResellerAPIKey.objects.filter(user=request.user).first(),
+        "api_base_url": public_api_base_url(),
+        "api_enabled": reseller_api_is_enabled(),
     })
