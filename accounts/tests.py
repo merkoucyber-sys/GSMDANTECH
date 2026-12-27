@@ -53,7 +53,7 @@ class AuthenticationPagesTests(TestCase):
         self.assertContains(response, "BEST SELLING")
         self.assertContains(response, "ACTIVATIONS &amp; CREDITS")
         self.assertContains(response, "RECENT ADDED")
-        self.assertContains(response, "OUR SUPPLIERS")
+        self.assertContains(response, "TOOLS TO RENT")
         self.assertContains(response, "USDT")
 
     def test_homepage_has_category_selection_and_search(self):

@@ -1,10 +1,11 @@
+import base64
 import json
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
@@ -13,13 +14,25 @@ class SupplierConnectionError(Exception):
 
 
 @dataclass(frozen=True)
-class FlashXOrderResult:
+class SupplierOrderResult:
     provider_reference: str
     status: str
     message: str = ""
-    rental_username: str = ""
-    rental_password: str = ""
-    rental_expires_at: datetime | None = None
+    login_username: str = ""
+    login_password: str = ""
+    login_expires_at: datetime | None = None
+
+    @property
+    def rental_username(self):
+        return self.login_username
+
+    @property
+    def rental_password(self):
+        return self.login_password
+
+    @property
+    def rental_expires_at(self):
+        return self.login_expires_at
 
 
 class _NoRedirectHandler(HTTPRedirectHandler):
@@ -128,6 +141,186 @@ def fetch_flashx_catalog(supplier):
 
     base_url = supplier.api_base_url.rstrip("/")
     return _request_json(f"{base_url}/catalog", api_key)
+
+
+def dhru_success_items(payload, action):
+    if not isinstance(payload, dict):
+        raise SupplierConnectionError(
+            f"Dhru Fusion {action} endpoint returned an unexpected response."
+        )
+    response = payload.get("SUCCESS")
+    if isinstance(response, dict):
+        return [response]
+    if isinstance(response, list) and response:
+        return response
+    raise SupplierConnectionError(
+        f"Dhru Fusion {action} endpoint did not confirm the request."
+    )
+
+
+def _dhru_error_message(error):
+    entries = error if isinstance(error, list) else [error]
+    messages = []
+    for entry in entries:
+        if isinstance(entry, dict):
+            message = entry.get("MESSAGE") or entry.get("message")
+        else:
+            message = entry
+        if message:
+            messages.append(str(message).strip())
+    return "; ".join(messages) or "Dhru Fusion rejected the request."
+
+
+def _request_dhru_fusion(supplier, action, parameters=None):
+    api_key = supplier.get_api_credentials().strip()
+    username = supplier.api_username.strip()
+    parsed_url = urlsplit(supplier.api_base_url)
+    if not api_key:
+        raise SupplierConnectionError("No API key is configured for this supplier.")
+    if not username:
+        raise SupplierConnectionError(
+            "No Dhru Fusion username or account email is configured."
+        )
+    if parsed_url.scheme != "https" or not parsed_url.netloc:
+        raise SupplierConnectionError("Supplier API URL must use HTTPS.")
+
+    fields = {
+        "username": username,
+        "apiaccesskey": api_key,
+        "action": action,
+    }
+    if parameters is not None:
+        encoded_parameters = base64.b64encode(
+            json.dumps(parameters).encode("utf-8")
+        ).decode("ascii")
+        fields["parameters"] = encoded_parameters
+    request = Request(
+        supplier.api_base_url,
+        data=urlencode(fields).encode("utf-8"),
+        method="POST",
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+    )
+    opener = build_opener(_NoRedirectHandler)
+    try:
+        with opener.open(request, timeout=20) as response:
+            if not 200 <= response.getcode() < 300:
+                raise SupplierConnectionError(
+                    f"Dhru Fusion endpoint returned HTTP {response.getcode()}."
+                )
+            try:
+                payload = json.loads(response.read().decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                raise SupplierConnectionError(
+                    "Dhru Fusion endpoint did not return valid JSON."
+                ) from error
+    except HTTPError as error:
+        if error.code == 403:
+            try:
+                error_payload = json.loads(error.read().decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                error_payload = None
+            if (
+                isinstance(error_payload, dict)
+                and error_payload.get("cloudflare_error") is True
+                and error_payload.get("error_code") == 1010
+            ):
+                ray_id = str(
+                    error_payload.get("ray_id")
+                    or error_payload.get("instance")
+                    or ""
+                ).strip()
+                message = (
+                    "Cloudflare blocked this server request "
+                    "(Error 1010: browser_signature_banned). This is not a "
+                    "Dhru API-key, balance, or customer-email error. Ask "
+                    "PureUnlockerPro to allow server-to-server requests to "
+                    "distributor-api.html."
+                )
+                if ray_id:
+                    message += f" Cloudflare Ray ID: {ray_id}."
+                raise SupplierConnectionError(message) from error
+            raise SupplierConnectionError(
+                "Dhru Fusion rejected the request with HTTP 403. "
+                "Verify the Live API key, account email, distributor API URL, "
+                "and whether the account or server IP is allowed."
+            ) from error
+        raise SupplierConnectionError(
+            f"Dhru Fusion endpoint returned HTTP {error.code}."
+        ) from error
+    except URLError as error:
+        raise SupplierConnectionError(
+            f"Could not reach Dhru Fusion endpoint: {error.reason}"
+        ) from error
+    except TimeoutError as error:
+        raise SupplierConnectionError("Dhru Fusion request timed out.") from error
+
+    if not isinstance(payload, dict):
+        raise SupplierConnectionError(
+            f"Dhru Fusion {action} endpoint returned an unexpected response."
+        )
+    if payload.get("ERROR"):
+        message = _dhru_error_message(payload["ERROR"])
+        if api_key in message:
+            message = message.replace(api_key, "[redacted]")
+        raise SupplierConnectionError(message)
+    return payload
+
+
+def _dhru_account_info(supplier):
+    payload = _request_dhru_fusion(supplier, "accountinfo")
+    response = dhru_success_items(payload, "accountinfo")[0]
+    account_info = response.get("AccoutInfo") or response.get("AccountInfo")
+    if not isinstance(account_info, dict):
+        raise SupplierConnectionError(
+            "Dhru Fusion accountinfo response did not include account details."
+        )
+    credit = next(
+        (
+            value
+            for key, value in account_info.items()
+            if str(key).casefold() in ("credit", "credits", "balance")
+        ),
+        None,
+    )
+    try:
+        balance = Decimal(str(credit))
+    except (InvalidOperation, TypeError, ValueError) as error:
+        raise SupplierConnectionError(
+            "Dhru Fusion accountinfo response did not include a numeric credit balance."
+        ) from error
+    if not balance.is_finite():
+        raise SupplierConnectionError(
+            "Dhru Fusion accountinfo response returned an invalid credit balance."
+        )
+    return balance
+
+
+def fetch_dhru_fusion_balance(supplier):
+    return _dhru_account_info(supplier)
+
+
+def fetch_dhru_fusion_catalog(supplier):
+    return _request_dhru_fusion(supplier, "imeiservicelist")
+
+
+def test_dhru_fusion_connection(supplier):
+    _dhru_account_info(supplier)
+    dhru_success_items(fetch_dhru_fusion_catalog(supplier), "imeiservicelist")
+
+
+def fetch_supplier_balance(supplier):
+    if supplier.integration_type == "dhru_fusion":
+        return fetch_dhru_fusion_balance(supplier)
+    return fetch_flashx_balance(supplier)
+
+
+def test_supplier_connection(supplier):
+    if supplier.integration_type == "dhru_fusion":
+        return test_dhru_fusion_connection(supplier)
+    return test_flashx_connection(supplier)
 
 
 def _nested_case_insensitive_value(value, *names):
@@ -398,27 +591,138 @@ def place_flashx_order(supplier, offer_type, item_id, customer_email):
         _nested_case_insensitive_value(order, "message", "reply", "detail")
         or _nested_case_insensitive_value(payload, "message", "reply", "detail")
     )
-    rental_username = ""
-    rental_password = ""
-    rental_expires_at = None
+    login_username = ""
+    login_password = ""
+    login_expires_at = None
     if offer_type == "rental":
         rental_message = "\n".join(
             _nested_message_values(order) + _nested_message_values(payload)
         )
-        rental_username, rental_password, rental_expires_at = _rental_login_details(
+        login_username, login_password, login_expires_at = _rental_login_details(
             order,
             payload,
             rental_message,
         )
-        if status == "success" and not (rental_username and rental_password):
+        if status == "success" and not (login_username and login_password):
             raise SupplierConnectionError(
                 "FlashX confirmed the rental but did not return usable login details."
             )
-    return FlashXOrderResult(
+    return SupplierOrderResult(
         provider_reference,
         status,
         message,
-        rental_username,
-        rental_password,
-        rental_expires_at,
+        login_username,
+        login_password,
+        login_expires_at,
+    )
+
+
+def _dhru_response_field(response, *names):
+    if not isinstance(response, dict):
+        return ""
+    for key, value in response.items():
+        if str(key).casefold() in {name.casefold() for name in names}:
+            return str(value).strip() if value is not None else ""
+    return ""
+
+
+def _dhru_license_credentials(code, customer_email):
+    def line_value(label):
+        match = re.search(
+            rf"^\s*{label}\s*:\s*(.*?)\s*$",
+            code,
+            re.IGNORECASE | re.MULTILINE,
+        )
+        return match.group(1).strip() if match else ""
+
+    username = line_value("Email") or customer_email
+    password = line_value("Password")
+    expiry_value = line_value("Expires")
+    expiry_value = re.sub(r"\s*UTC\s*$", "", expiry_value, flags=re.IGNORECASE)
+    expires_at = None
+    if expiry_value:
+        try:
+            expires_at = datetime.fromisoformat(expiry_value)
+        except ValueError:
+            expires_at = None
+        if expires_at and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return username, password, expires_at
+
+
+def place_dhru_fusion_order(supplier, item_id, customer_email):
+    try:
+        service_id = int(item_id)
+    except (TypeError, ValueError) as error:
+        raise SupplierConnectionError(
+            "The Dhru Fusion service ID is invalid."
+        ) from error
+    if not customer_email:
+        raise SupplierConnectionError(
+            "A PureUnlockerPro account email is required for this license."
+        )
+
+    custom_fields = base64.b64encode(
+        json.dumps({"Email": customer_email}).encode("utf-8")
+    ).decode("ascii")
+    placed_payload = _request_dhru_fusion(
+        supplier,
+        "placeimeiorder",
+        {"ID": service_id, "customfield": custom_fields},
+    )
+    placed = dhru_success_items(placed_payload, "placeimeiorder")[0]
+    provider_reference = _dhru_response_field(
+        placed,
+        "REFERENCEID",
+        "reference",
+        "order_id",
+    )
+    if not provider_reference:
+        raise SupplierConnectionError(
+            "Dhru Fusion accepted the order without returning a reference ID."
+        )
+
+    try:
+        order_id = int(provider_reference)
+    except ValueError as error:
+        raise SupplierConnectionError(
+            "Dhru Fusion returned an invalid order reference ID."
+        ) from error
+    order_payload = _request_dhru_fusion(
+        supplier,
+        "getimeiorder",
+        {"ID": order_id},
+    )
+    order = dhru_success_items(order_payload, "getimeiorder")[0]
+    raw_status = _dhru_response_field(order, "STATUS")
+    code = _dhru_response_field(order, "CODE")
+    if raw_status == "4":
+        username, password, expires_at = _dhru_license_credentials(
+            code,
+            customer_email,
+        )
+        if not password:
+            raise SupplierConnectionError(
+                "Dhru Fusion confirmed the license but returned no login password."
+            )
+        return SupplierOrderResult(
+            provider_reference=provider_reference,
+            status="success",
+            message="License delivered successfully.",
+            login_username=username,
+            login_password=password,
+            login_expires_at=expires_at,
+        )
+    if raw_status == "3":
+        return SupplierOrderResult(
+            provider_reference=provider_reference,
+            status="failed",
+            message="Dhru Fusion rejected the license order and refunded the supplier charge.",
+
+
+         )
+    return SupplierOrderResult(
+        provider_reference=provider_reference,
+        status="pending",
+        message=f"Dhru Fusion order status {raw_status or 'unknown'} is awaiting confirmation.",
     )

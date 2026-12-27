@@ -13,7 +13,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from .catalog_sync import sync_flashx_catalog
+from .catalog_sync import sync_supplier_catalog as sync_supplier_catalog_data
 from .forms import (
     CreditPurchaseForm,
     ResellerPriceForm,
@@ -41,14 +41,17 @@ from .services import (
 )
 from .supplier_api import (
     SupplierConnectionError,
-    fetch_flashx_balance,
-    test_flashx_connection,
+    fetch_supplier_balance,
+    test_supplier_connection as test_supplier_connection_api,
 )
 from .order_services import (
+    IdempotencyKeyConflict,
+    InsufficientWalletBalance,
+    SupplierOfferUnavailable,
     complete_supplier_order,
+    create_supplier_order,
     fail_supplier_order,
     queue_supplier_order_retry,
-    submit_supplier_order_now,
 )
 from wallet.models import Transaction, Wallet
 from wallet.currencies import convert_usdt, exchange_rate_for
@@ -137,6 +140,7 @@ def rental_history(request):
         Q(transaction_type__in=(
             Transaction.Type.CREDITS,
             Transaction.Type.ACTIVATION,
+            Transaction.Type.LICENSE,
         ))
         | Q(
             transaction_type=Transaction.Type.RENTAL,
@@ -174,6 +178,12 @@ def rental_history(request):
                     if supplier_order and supplier_order.has_provider_login
                     else "Your supplier rental was completed successfully."
                 )
+            elif order.transaction_type == Transaction.Type.LICENSE:
+                details = (
+                    "Your license is ready. Use the login details below."
+                    if supplier_order and supplier_order.has_provider_login
+                    else "Your supplier license was activated successfully."
+                )
             else:
                 details = f"The account for {customer_email} was activated successfully."
         elif supplier_order and order.status == Transaction.Status.FAILED:
@@ -209,7 +219,7 @@ def rental_history(request):
             if supplier_order.supplier_balance_insufficient:
                 details = (
                     f"Your {order_type}{order_target} is queued for an automatic "
-                    "FlashX retry every few seconds while supplier funds are restored. "
+                    "supplier retry every few seconds while funds are restored. "
                     "You do not need to order again."
                 )
             else:
@@ -268,7 +278,6 @@ def rental_history(request):
         rental_login_expires_at = None
         if (
             order.status == Transaction.Status.COMPLETED
-            and order.transaction_type == Transaction.Type.RENTAL
             and supplier_order
             and supplier_order.has_provider_login
         ):
@@ -281,9 +290,13 @@ def rental_history(request):
                 "Supplier activation"
                 if order.transaction_type == Transaction.Type.ACTIVATION
                 else (
-                    "Supplier rental"
-                    if order.transaction_type == Transaction.Type.RENTAL
-                    else "Tool credits"
+                    "Supplier license"
+                    if order.transaction_type == Transaction.Type.LICENSE
+                    else (
+                        "Supplier rental"
+                        if order.transaction_type == Transaction.Type.RENTAL
+                        else "Tool credits"
+                    )
                 )
             ),
             "account": customer_email,
@@ -337,11 +350,13 @@ def tool_catalog(request):
     supplier_offer_types = (
         (
             SupplierOffer.OfferType.ACTIVATION,
+            SupplierOffer.OfferType.LICENSE,
             SupplierOffer.OfferType.CREDITS,
         )
         if service == "server-credits"
         else (
             SupplierOffer.OfferType.ACTIVATION,
+            SupplierOffer.OfferType.LICENSE,
             SupplierOffer.OfferType.CREDITS,
             SupplierOffer.OfferType.RENTAL,
         )
@@ -349,7 +364,10 @@ def tool_catalog(request):
     supplier_offers = SupplierOffer.objects.filter(
         is_active=True,
         supplier__is_active=True,
-        supplier__integration_type=Supplier.IntegrationType.REST,
+        supplier__integration_type__in=(
+            Supplier.IntegrationType.REST,
+            Supplier.IntegrationType.DHRU_FUSION,
+        ),
         offer_type__in=supplier_offer_types,
     ).select_related("supplier")
     display_currency = request.user.display_currency
@@ -495,17 +513,17 @@ def test_supplier_connection(request, supplier_id):
     supplier = get_object_or_404(Supplier, pk=supplier_id)
     if not supplier.is_active:
         messages.error(request, "Activate this supplier before testing its connection.")
-    elif supplier.integration_type != Supplier.IntegrationType.REST:
-        messages.error(request, "Only REST API suppliers can be connection-tested.")
+    elif not supplier.uses_api:
+        messages.error(request, "Only API suppliers can be connection-tested.")
     else:
         try:
-            test_flashx_connection(supplier)
+            test_supplier_connection_api(supplier)
         except (ImproperlyConfigured, SupplierConnectionError) as error:
             messages.error(request, f"Supplier connection failed: {error}")
         else:
             messages.success(
                 request,
-                "Supplier balance and catalog endpoints responded with valid JSON. "
+                "Supplier account and catalog were verified. "
                 "No order was placed.",
             )
     return redirect("supplier_manager")
@@ -517,11 +535,11 @@ def sync_supplier_catalog(request, supplier_id):
     supplier = get_object_or_404(Supplier, pk=supplier_id)
     if not supplier.is_active:
         messages.error(request, "Activate this supplier before syncing its catalog.")
-    elif supplier.integration_type != Supplier.IntegrationType.REST:
-        messages.error(request, "Only REST API suppliers can sync a catalog.")
+    elif not supplier.uses_api:
+        messages.error(request, "Only API suppliers can sync a catalog.")
     else:
         try:
-            created_count, updated_count, skipped_types = sync_flashx_catalog(supplier)
+            created_count, updated_count, skipped_types = sync_supplier_catalog_data(supplier)
         except (ImproperlyConfigured, SupplierConnectionError) as error:
             messages.error(request, f"Supplier catalog sync failed: {error}")
         else:
@@ -542,7 +560,7 @@ def sync_supplier_catalog(request, supplier_id):
                     request,
                     f"{summary} {len(skipped_types)} catalog service(s) were skipped: "
                     f"{skipped_summary}. Supported service types can be added manually "
-                    "using the exact FlashX service ID; other types need API support.",
+                    "using the exact supplier service ID; other types need API support.",
                 )
             else:
                 messages.success(request, summary)
@@ -569,11 +587,11 @@ def _supplier_form_view(request, supplier=None):
         configured_supplier.display_balance = None
         if (
             configured_supplier.is_active
-            and configured_supplier.integration_type == Supplier.IntegrationType.REST
+            and configured_supplier.uses_api
             and configured_supplier.has_api_credentials
         ):
             try:
-                configured_supplier.display_balance = fetch_flashx_balance(
+                configured_supplier.display_balance = fetch_supplier_balance(
                     configured_supplier,
                 )
             except (ImproperlyConfigured, SupplierConnectionError):
@@ -605,11 +623,14 @@ def supplier_order_manager(request):
     supplier_balances = {}
     for supplier in Supplier.objects.filter(
         pk__in=open_orders.values_list("supplier_id", flat=True).distinct(),
-        integration_type=Supplier.IntegrationType.REST,
+        integration_type__in=(
+            Supplier.IntegrationType.REST,
+            Supplier.IntegrationType.DHRU_FUSION,
+        ),
         is_active=True,
     ):
         try:
-            supplier_balances[supplier.pk] = fetch_flashx_balance(supplier)
+            supplier_balances[supplier.pk] = fetch_supplier_balance(supplier)
         except (ImproperlyConfigured, SupplierConnectionError):
             supplier_balances[supplier.pk] = None
     for order in open_orders:
@@ -697,36 +718,39 @@ def review_supplier_order(request, order_id):
         else:
             messages.warning(request, "This activation order has already been resolved.")
     elif action == "complete":
-        is_rental = order.offer.offer_type == SupplierOffer.OfferType.RENTAL
+        needs_login = order.offer.offer_type in (
+            SupplierOffer.OfferType.RENTAL,
+            SupplierOffer.OfferType.LICENSE,
+        )
         rental_username = request.POST.get("rental_username", "").strip()
         rental_password = request.POST.get("rental_password", "")
         rental_expires_at = _posted_rental_expiry(request)
         if (
-            is_rental
+            needs_login
             and not (rental_username and rental_password.strip())
         ):
             messages.error(
                 request,
-                "Enter the supplier rental username and password before marking it successful.",
+                "Enter the supplier login username and password before marking it successful.",
             )
             return redirect("supplier_order_manager")
-        if is_rental and len(rental_username) > 254:
-            messages.error(request, "The supplier rental username is too long.")
+        if needs_login and len(rental_username) > 254:
+            messages.error(request, "The supplier login username is too long.")
             return redirect("supplier_order_manager")
         if (
-            is_rental
+            needs_login
             and request.POST.get("rental_expires_at")
             and rental_expires_at is None
         ):
-            messages.error(request, "Enter a valid rental login expiry date.")
+            messages.error(request, "Enter a valid login expiry date.")
             return redirect("supplier_order_manager")
         changed = complete_supplier_order(
             order_id,
             request.user,
             note,
-            rental_username=rental_username if is_rental else "",
-            rental_password=rental_password if is_rental else "",
-            rental_expires_at=rental_expires_at if is_rental else None,
+            login_username=rental_username if needs_login else "",
+            login_password=rental_password if needs_login else "",
+            login_expires_at=rental_expires_at if needs_login else None,
         )
         if changed:
             messages.success(request, "Supplier order marked successful.")
@@ -734,12 +758,15 @@ def review_supplier_order(request, order_id):
             messages.warning(request, "Only processing orders can be reviewed.")
     elif action == "save_rental_login":
         if (
-            order.offer.offer_type != SupplierOffer.OfferType.RENTAL
+            order.offer.offer_type not in (
+                SupplierOffer.OfferType.RENTAL,
+                SupplierOffer.OfferType.LICENSE,
+            )
             or order.status != SupplierOrder.Status.COMPLETED
         ):
             messages.error(
                 request,
-                "Login details can only be added to a completed supplier rental.",
+                "Login details can only be added to a completed supplier rental or license.",
             )
             return redirect("supplier_order_manager")
         rental_username = request.POST.get("rental_username", "").strip()
@@ -747,15 +774,15 @@ def review_supplier_order(request, order_id):
         if not rental_username or not rental_password.strip():
             messages.error(
                 request,
-                "Enter both the supplier rental username and password.",
+                "Enter both the supplier login username and password.",
             )
             return redirect("supplier_order_manager")
         if len(rental_username) > 254:
-            messages.error(request, "The supplier rental username is too long.")
+            messages.error(request, "The supplier login username is too long.")
             return redirect("supplier_order_manager")
         rental_expires_at = _posted_rental_expiry(request)
         if request.POST.get("rental_expires_at") and rental_expires_at is None:
-            messages.error(request, "Enter a valid rental login expiry date.")
+            messages.error(request, "Enter a valid login expiry date.")
             return redirect("supplier_order_manager")
         order.set_provider_login(
             rental_username,
@@ -768,7 +795,7 @@ def review_supplier_order(request, order_id):
             "provider_login_expires_at",
             "updated_at",
         ))
-        messages.success(request, "Supplier rental login details saved.")
+        messages.success(request, "Supplier login details saved.")
     elif action == "fail":
         if order.offer.offer_type == SupplierOffer.OfferType.ACTIVATION and not note:
             messages.error(request, "Enter a reason before rejecting this activation.")
@@ -815,7 +842,7 @@ def review_supplier_order(request, order_id):
         ):
             messages.success(
                 request,
-                "Queued order rejected and customer refunded. It was not submitted to FlashX.",
+                "Queued order rejected and customer refunded. It was not submitted to the supplier.",
             )
         else:
             messages.warning(
@@ -1201,6 +1228,18 @@ def buy_supplier_offer(request, offer_id):
         is_active=True,
         supplier__is_active=True,
     )
+    if (
+        offer.supplier.integration_type == Supplier.IntegrationType.DHRU_FUSION
+        and offer.offer_type not in (
+            SupplierOffer.OfferType.ACTIVATION,
+            SupplierOffer.OfferType.LICENSE,
+        )
+    ) or (
+        offer.supplier.integration_type == Supplier.IntegrationType.REST
+        and offer.offer_type == SupplierOffer.OfferType.LICENSE
+    ):
+        messages.error(request, "This offer type is not supported by the supplier API.")
+        return _action_redirect(request)
     requires_email = offer.requires_registered_email
     customer_email = ""
     if requires_email:
@@ -1210,59 +1249,23 @@ def buy_supplier_offer(request, offer_id):
             return _action_redirect(request)
         customer_email = email_form.cleaned_data["customer_email"]
 
-    amount = offer.price.quantize(Decimal("0.01"))
-    if amount < Decimal("0.01"):
-        messages.error(request, "This supplier offer has an invalid price.")
-        return _action_redirect(request)
-
     manual_fulfillment = (
         offer.supplier.integration_type == Supplier.IntegrationType.MANUAL
     )
     is_activation = offer.offer_type == SupplierOffer.OfferType.ACTIVATION
-    submitted_at = timezone.now()
-    with transaction.atomic():
-        wallet, _ = Wallet.objects.select_for_update().get_or_create(user=request.user)
-        if wallet.balance < amount:
-            _prompt_for_wallet_top_up(request, offer.name, amount)
-            return _action_redirect(request)
+    try:
+        supplier_order, _ = create_supplier_order(
+            request.user,
+            offer,
+            customer_email,
+        )
+    except InsufficientWalletBalance as error:
+        _prompt_for_wallet_top_up(request, offer.name, error.required)
+        return _action_redirect(request)
+    except (IdempotencyKeyConflict, SupplierOfferUnavailable) as error:
+        messages.error(request, str(error))
+        return _action_redirect(request)
 
-        reference = f"SUP-{secrets.token_hex(8).upper()}"
-        wallet.balance -= amount
-        wallet.save(update_fields=["balance", "updated_at"])
-        supplier_transaction = Transaction.objects.create(
-            wallet=wallet,
-            transaction_type=(
-                Transaction.Type.ACTIVATION
-                if is_activation
-                else (
-                    Transaction.Type.RENTAL
-                    if offer.offer_type == SupplierOffer.OfferType.RENTAL
-                    else Transaction.Type.CREDITS
-                )
-            ),
-            amount=amount,
-            status=Transaction.Status.PENDING,
-            description=offer.name,
-            reference=reference,
-            customer_email=customer_email,
-        )
-        supplier_order = SupplierOrder.objects.create(
-            transaction=supplier_transaction,
-            supplier=offer.supplier,
-            offer=offer,
-            status=(
-                SupplierOrder.Status.PROCESSING
-                if manual_fulfillment
-                else SupplierOrder.Status.SUBMITTING
-            ),
-            scheduled_at=submitted_at,
-            submitted_at=None if manual_fulfillment else submitted_at,
-            status_message=(
-                "Awaiting manual fulfillment by staff."
-                if manual_fulfillment
-                else "Submitting order directly to the supplier API."
-            ),
-        )
     if manual_fulfillment:
         message_level = messages.INFO
         request_type = (
@@ -1271,7 +1274,11 @@ def buy_supplier_offer(request, offer_id):
             else (
                 "rental"
                 if offer.offer_type == SupplierOffer.OfferType.RENTAL
-                else "credit order"
+                else (
+                    "license"
+                    if offer.offer_type == SupplierOffer.OfferType.LICENSE
+                    else "credit order"
+                )
             )
         )
         order_target = f" for {customer_email}" if customer_email else ""
@@ -1281,14 +1288,17 @@ def buy_supplier_offer(request, offer_id):
         )
         message_status = "order-pending"
     else:
-        supplier_order = submit_supplier_order_now(supplier_order.pk)
         request_type = (
             "activation"
             if is_activation
             else (
                 "rental"
                 if offer.offer_type == SupplierOffer.OfferType.RENTAL
-                else "credit order"
+                else (
+                    "license"
+                    if offer.offer_type == SupplierOffer.OfferType.LICENSE
+                    else "credit order"
+                )
             )
         )
         order_target = f" for {customer_email}" if customer_email else ""
@@ -1298,29 +1308,33 @@ def buy_supplier_offer(request, offer_id):
                 message = (
                     "Your rental is ready. View order history for the login details."
                 )
+            elif offer.offer_type == SupplierOffer.OfferType.LICENSE:
+                message = (
+                    "Your license is ready. View order history for the login details."
+                )
             else:
                 message = (
-                    f"Your {request_type}{order_target} was completed by FlashX."
+                    f"Your {request_type}{order_target} was completed by the supplier."
                 )
             message_status = "order-completed"
         elif supplier_order.status == SupplierOrder.Status.FAILED:
             message_level = messages.ERROR
             message = (
-                f"FlashX could not complete your {request_type}{order_target}; "
+                f"The supplier could not complete your {request_type}{order_target}; "
                 "the payment was refunded. Check order history for details."
             )
             message_status = "order-failed"
         elif supplier_order.supplier_balance_insufficient:
             message_level = messages.WARNING
             message = (
-                "Your order is waiting for FlashX account funds and will be retried "
+                "Your order is waiting for supplier account funds and will be retried "
                 "automatically while you wait. You will not be charged again."
             )
             message_status = "order-pending"
         else:
             message_level = messages.INFO
             message = (
-                f"Your {request_type}{order_target} is awaiting a confirmed FlashX "
+                f"Your {request_type}{order_target} is awaiting a confirmed supplier "
                 "result. Check order history before ordering again."
             )
             message_status = "order-pending"
@@ -1336,7 +1350,11 @@ def buy_supplier_offer(request, offer_id):
         else (
             "rental-order"
             if offer.offer_type == SupplierOffer.OfferType.RENTAL
-            else "credit-order"
+            else (
+                "license-order"
+                if offer.offer_type == SupplierOffer.OfferType.LICENSE
+                else "credit-order"
+            )
         )
     )
     messages.add_message(

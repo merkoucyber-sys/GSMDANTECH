@@ -62,7 +62,7 @@
         {% if supplier_offers %}
             <section class="tool-category">
                 <div class="tool-category-heading">
-                    <h2>Rentals, activations and credits</h2>
+                    <h2>Rentals, activations, licenses and credits</h2>
                     <span>{{ supplier_offers|length }} offer{{ supplier_offers|length|pluralize }}</span>
                 </div>
                 <div class="tool-card-grid catalog-grid">
@@ -77,6 +77,8 @@
                             <p class="tool-description">{{ offer.description }}</p>
                             {% if offer.offer_type == "rental" and offer.supplier.integration_type == "rest" %}
                                 <p class="tool-category-label">Rental login details will appear in your order history. No email required.</p>
+                            {% elif offer.offer_type == "license" %}
+                                <p class="tool-category-label">License login details will appear in your order history.</p>
                             {% elif offer.requires_registered_email %}
                                 <p class="tool-category-label">Requires a registered service email</p>
                             {% endif %}
@@ -89,7 +91,7 @@
                                 data-order-dialog-open="catalog-offer-{{ offer.id }}"
                                 aria-haspopup="dialog"
                                 aria-controls="catalog-offer-{{ offer.id }}"
-                            >{% if offer.offer_type == "activation" %}Activate for {{ offer.duration }}{% elif offer.offer_type == "rental" %}Rent for {{ offer.duration }}{% else %}Buy credits{% endif %}</button>
+                            >{% if offer.offer_type == "activation" %}Activate for {{ offer.duration }}{% elif offer.offer_type == "license" %}Buy license{% elif offer.offer_type == "rental" %}Rent for {{ offer.duration }}{% else %}Buy credits{% endif %}</button>
                         </article>
                         <dialog id="catalog-offer-{{ offer.id }}" class="order-detail-dialog catalog-order-dialog" aria-labelledby="catalog-offer-title-{{ offer.id }}">
                             <div class="order-detail-panel">
@@ -104,10 +106,10 @@
                                     {% csrf_token %}
                                     <input type="hidden" name="next" value="{% url 'home' %}{% if offer.offer_type == 'rental' %}#rentals{% else %}#activations{% endif %}">
                                     {% if offer.requires_registered_email %}
-                                        <label for="supplier-email-{{ offer.id }}">Registered service email</label>
+                                        <label for="supplier-email-{{ offer.id }}">{% if offer.supplier.integration_type == "dhru_fusion" %}PureUnlockerPro account email{% else %}Registered service email{% endif %}</label>
                                         <input id="supplier-email-{{ offer.id }}" type="email" name="customer_email" value="{{ request.user.email }}" maxlength="254" autocomplete="email" required>
                                     {% endif %}
-                                    <button type="submit" class="button">{% if offer.offer_type == "activation" %}Confirm activation{% elif offer.offer_type == "rental" %}Rent now{% else %}Buy credits{% endif %}</button>
+                                    <button type="submit" class="button">{% if offer.offer_type == "activation" %}Confirm activation{% elif offer.offer_type == "license" %}Buy license{% elif offer.offer_type == "rental" %}Rent now{% else %}Buy credits{% endif %}</button>
                                 </form>
                             </div>
                         </dialog>
@@ -116,7 +118,7 @@
             </section>
         {% endif %}
         <p id="no-tool-results" class="empty-note" hidden>No services match your search.</p>
-        <p class="demo-note">Rentals are available while an unassigned account is in stock. Server Services provide activation and credit offers.</p>
+        <p class="demo-note">Rentals are available while an unassigned account is in stock. Server Services include activation, license, and credit offers.</p>
     </main>
 </div>
 {% endblock %}

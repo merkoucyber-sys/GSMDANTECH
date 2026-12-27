@@ -56,6 +56,13 @@
                 <button type="submit" class="button">Save changes</button>
             </form>
         </section>
+        {% if request.user.role == "reseller" and not request.user.is_staff %}
+            <section class="panel account-panel">
+                <div class="panel-heading"><div><span class="panel-kicker">Developer tools</span><h2>Reseller API</h2></div></div>
+                <p>Manage a private API key to connect your own software to your GSMDANTECH wallet and orders.</p>
+                <a class="button" href="{% url 'api_access' %}">Manage API access</a>
+            </section>
+        {% endif %}
     </main>
 </div>
 {% endblock %}

@@ -4,7 +4,12 @@ from decimal import Decimal
 from django.db import transaction
 
 from .models import Supplier, SupplierOffer, ToolProduct
-from .supplier_api import SupplierConnectionError, fetch_flashx_catalog
+from .supplier_api import (
+    SupplierConnectionError,
+    dhru_success_items,
+    fetch_dhru_fusion_catalog,
+    fetch_flashx_catalog,
+)
 
 
 _FIELD_NAMES = {
@@ -21,6 +26,7 @@ _OFFER_TYPES = {
     "rentals": SupplierOffer.OfferType.RENTAL,
     "activation": SupplierOffer.OfferType.ACTIVATION,
     "activations": SupplierOffer.OfferType.ACTIVATION,
+    "license": SupplierOffer.OfferType.LICENSE,
     "credits": SupplierOffer.OfferType.CREDITS,
     "credit": SupplierOffer.OfferType.CREDITS,
 }
@@ -128,6 +134,61 @@ def _normalize_service(item):
     }
 
 
+def _dhru_catalog_rows(payload):
+    services = []
+    for result in dhru_success_items(payload, "imeiservicelist"):
+        service_groups = result.get("LIST")
+        if isinstance(service_groups, dict):
+            service_groups = service_groups.values()
+        elif not isinstance(service_groups, list):
+            continue
+        for group in service_groups:
+            if not isinstance(group, dict):
+                continue
+            group_services = group.get("SERVICES")
+            if isinstance(group_services, dict):
+                entries = group_services.items()
+            elif isinstance(group_services, list):
+                entries = enumerate(group_services)
+            else:
+                continue
+            for service_key, item in entries:
+                if not isinstance(item, dict):
+                    continue
+                service_id = _read_field(item, ("SERVICEID",)) or str(service_key)
+                raw_type = _read_field(item, ("SERVICETYPE",))
+                name = _read_field(item, ("SERVICENAME",))
+                duration_match = re.search(
+                    r"\b(\d+)\s+(hours?|days?|months?|years?)\b",
+                    name,
+                    re.IGNORECASE,
+                )
+                duration = (
+                    f"{duration_match.group(1)} {duration_match.group(2).lower()}"
+                    if duration_match
+                    else "License"
+                )
+                services.append({
+                    "service_id": service_id,
+                    "type": (
+                        "activation"
+                        if raw_type.casefold() == "server"
+                        else raw_type or "activation"
+                    ),
+                    "name": name,
+                    "duration": duration,
+                    "description": (
+                        "PureUnlockerPro account activation; login details are "
+                        "delivered to your order history."
+                    ),
+                })
+    if not services:
+        raise SupplierConnectionError(
+            "Dhru Fusion catalog did not contain any services."
+        )
+    return services
+
+
 def _new_offer_name(supplier, service):
     duration_match = re.fullmatch(
         r"(\d+)\s+(hours?|days?|months?|credits?)",
@@ -159,13 +220,10 @@ def _available_offer_name(supplier, service, current_offer=None):
     return f"{supplier.name[:40]}-{supplier.pk}-{service['service_id']}"[:120]
 
 
-def sync_flashx_catalog(supplier):
-    if supplier.integration_type != Supplier.IntegrationType.REST:
-        raise SupplierConnectionError("Only REST API suppliers can sync a catalog.")
-    payload = fetch_flashx_catalog(supplier)
+def _sync_supplier_services(supplier, items):
     services = []
     skipped_services = []
-    for item in _catalog_rows(payload):
+    for item in items:
         try:
             service = _normalize_service(item)
         except SupplierConnectionError as error:
@@ -243,3 +301,25 @@ def sync_flashx_catalog(supplier):
                 ).update(supplier_product_code=service["service_id"])
             updated_count += 1
     return created_count, updated_count, tuple(skipped_services)
+
+
+def sync_flashx_catalog(supplier):
+    if supplier.integration_type != Supplier.IntegrationType.REST:
+        raise SupplierConnectionError("Only FlashX suppliers can sync this catalog.")
+    return _sync_supplier_services(
+        supplier,
+        _catalog_rows(fetch_flashx_catalog(supplier)),
+    )
+
+
+def sync_supplier_catalog(supplier):
+    if supplier.integration_type == Supplier.IntegrationType.REST:
+        return sync_flashx_catalog(supplier)
+    if supplier.integration_type == Supplier.IntegrationType.DHRU_FUSION:
+        return _sync_supplier_services(
+            supplier,
+            _dhru_catalog_rows(fetch_dhru_fusion_catalog(supplier)),
+        )
+    raise SupplierConnectionError(
+        "Only API suppliers can synchronize a catalog."
+    )

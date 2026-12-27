@@ -58,7 +58,7 @@
                     <button class="button button-small" type="submit">{% if editing_supplier %}Save supplier{% else %}Add supplier{% endif %}</button>
                     {% if editing_supplier %}<a class="action-button" href="{% url 'supplier_manager' %}">Cancel</a>{% endif %}
                 </div>
-                <p class="demo-note">Only FlashX-compatible suppliers use the REST API, HTTPS URL, and API key. Use Test connection and Sync catalog for FlashX services; unsupported catalog types are skipped and reported. If sync cannot import a supported service, add it manually in Manage tools using its exact FlashX service ID. Choose Manual fulfillment for other suppliers; those orders are recorded for staff and are never sent to FlashX.</p>
+                <p class="demo-note">FlashX uses its REST API and API key. PureUnlockerPro uses Dhru Fusion with its distributor API URL, account email, and API key. Use Test connection and Sync catalog after configuring either API supplier. New offers remain hidden until you set a customer price and publish them. Manual fulfillment records orders for staff and does not call a supplier API.</p>
             </form>
         </section>
 
@@ -73,20 +73,20 @@
                         {% for supplier in suppliers %}
                             <tr>
                                 <td>{{ supplier.name }}</td>
-                                <td>{% if supplier.integration_type == "rest" %}FlashX REST API{% else %}Manual fulfillment{% endif %}</td>
+                                <td>{% if supplier.integration_type == "rest" %}FlashX REST API{% elif supplier.integration_type == "dhru_fusion" %}Dhru Fusion{% else %}Manual fulfillment{% endif %}</td>
                                 <td>{{ supplier.api_base_url|default:"—" }}</td>
                                 <td>{{ supplier.products.count }}</td>
                                 <td>{% if supplier.has_api_credentials %}Encrypted and stored{% else %}Not set{% endif %}</td>
                                 <td>
-                                    {% if supplier.integration_type == "rest" %}
-                                        {% if supplier.display_balance is not None %}{{ supplier.display_balance|floatformat:2 }} credits{% else %}Unavailable{% endif %}
+                                    {% if supplier.uses_api %}
+                                        {% if supplier.display_balance is not None %}{{ supplier.display_balance|floatformat:2 }}{% if supplier.integration_type == "dhru_fusion" %} USD credits{% else %} credits{% endif %}{% else %}Unavailable{% endif %}
                                     {% else %}
                                         —
                                     {% endif %}
                                 </td>
                                 <td class="table-actions">
                                     <a class="action-button" href="{% url 'edit_supplier' supplier.id %}">Edit</a>
-                                    {% if supplier.integration_type == "rest" %}
+                                    {% if supplier.uses_api %}
                                         <form method="post" action="{% url 'test_supplier_connection' supplier.id %}">
                                             {% csrf_token %}
                                             <button class="action-button" type="submit">Test connection</button>

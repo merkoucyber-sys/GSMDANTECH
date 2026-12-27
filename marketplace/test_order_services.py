@@ -11,7 +11,8 @@ from django.utils import timezone
 from marketplace.forms import SupplierOfferCreateForm
 from marketplace.models import Supplier, SupplierOffer, SupplierOrder
 from marketplace.order_services import process_due_supplier_orders
-from marketplace.supplier_api import FlashXOrderResult
+from marketplace.supplier_api import SupplierOrderResult
+from marketplace.supplier_api import SupplierConnectionError
 from wallet.models import Transaction, Wallet
 
 
@@ -74,12 +75,12 @@ class SupplierBalanceRetryTests(TestCase):
         place_order,
         record_sale,
     ):
-        place_order.return_value = FlashXOrderResult(
+        place_order.return_value = SupplierOrderResult(
             provider_reference="FLASHX-123",
             status="success",
             message="Order completed",
-            rental_username="rental-user",
-            rental_password="rental-pass-01",
+            login_username="rental-user",
+            login_password="rental-pass-01",
         )
 
         process_due_supplier_orders()
@@ -173,8 +174,157 @@ class FlashXRentalReplyTests(TestCase):
 
         self.assertEqual(result.status, "success")
         self.assertEqual(result.provider_reference, "FX-90")
-        self.assertEqual(result.rental_username, "rental-user")
-        self.assertEqual(result.rental_password, "rental-pass-01")
+        self.assertEqual(result.login_username, "rental-user")
+        self.assertEqual(result.login_password, "rental-pass-01")
+
+
+@override_settings(
+    TOOL_CREDENTIALS_ENCRYPTION_KEY=Fernet.generate_key().decode("ascii"),
+)
+class DhruFusionActivationOrderTests(TestCase):
+    def test_customer_receives_activation_login_after_successful_order(self):
+        user = get_user_model().objects.create_user(
+            username="activation-customer",
+            email="customer@example.com",
+            password="test-password",
+        )
+        wallet = Wallet.objects.get(user=user)
+        wallet.balance = Decimal("25.00")
+        wallet.save(update_fields=("balance", "updated_at"))
+        supplier = Supplier.objects.create(
+            name="PureUnlockerPro",
+            integration_type=Supplier.IntegrationType.DHRU_FUSION,
+            api_base_url="https://pureunlockerpro.example/distributor-api.html",
+            api_username="reseller@example.com",
+        )
+        offer = SupplierOffer.objects.create(
+            supplier=supplier,
+            name="PureUnlockerPro 3 Months activation",
+            offer_type=SupplierOffer.OfferType.ACTIVATION,
+            duration="3 months",
+            description="Account activation login is delivered after checkout.",
+            service_id="2",
+            price=Decimal("20.00"),
+            is_active=True,
+        )
+        self.client.force_login(user)
+
+        with (
+            patch(
+                "marketplace.order_services.place_dhru_fusion_order",
+                return_value=SupplierOrderResult(
+                    provider_reference="10045",
+                    status="success",
+                    message="Account activation completed.",
+                    login_username="customer@example.com",
+                    login_password="generated-activation-pass",
+                ),
+            ) as place_order,
+            patch("marketplace.order_services.record_platform_sale"),
+        ):
+            response = self.client.post(
+                reverse("buy_supplier_offer", args=(offer.pk,)),
+                {
+                    "customer_email": "customer@example.com",
+                    "next": "/",
+                },
+            )
+
+        self.assertRedirects(response, "/")
+        place_order.assert_called_once_with(
+            supplier,
+            offer.service_id,
+            "customer@example.com",
+        )
+        order = SupplierOrder.objects.get(offer=offer)
+        self.assertEqual(order.transaction.transaction_type, Transaction.Type.ACTIVATION)
+        self.assertEqual(order.status, SupplierOrder.Status.COMPLETED)
+        self.assertEqual(
+            order.get_provider_login_password(),
+            "generated-activation-pass",
+        )
+
+        history = self.client.get(reverse("rental_history"))
+        self.assertContains(history, "generated-activation-pass")
+
+        other_user = get_user_model().objects.create_user(
+            username="other-activation-customer",
+            email="other@example.com",
+            password="test-password",
+        )
+        self.client.force_login(other_user)
+        other_history = self.client.get(reverse("rental_history"))
+        self.assertNotContains(other_history, "generated-activation-pass")
+
+    @patch("marketplace.order_services.place_dhru_fusion_order")
+    def test_insufficient_dhru_credits_are_retried_without_refunding(
+        self,
+        place_order,
+    ):
+        user = get_user_model().objects.create_user(
+            username="credit-retry-customer",
+            email="customer@example.com",
+            password="test-password",
+        )
+        wallet = Wallet.objects.get(user=user)
+        supplier = Supplier.objects.create(
+            name="PureUnlockerPro credit retry",
+            integration_type=Supplier.IntegrationType.DHRU_FUSION,
+            api_base_url="https://pureunlockerpro.example/distributor-api.html",
+            api_username="reseller@example.com",
+        )
+        offer = SupplierOffer.objects.create(
+            supplier=supplier,
+            name="PureUnlockerPro retry license",
+            offer_type=SupplierOffer.OfferType.LICENSE,
+            duration="3 months",
+            description="License",
+            service_id="2",
+            price=Decimal("20.00"),
+        )
+        transaction = Transaction.objects.create(
+            wallet=wallet,
+            transaction_type=Transaction.Type.LICENSE,
+            amount=Decimal("20.00"),
+            status=Transaction.Status.PENDING,
+            description=offer.name,
+            reference="SUP-DHRU-RETRY",
+            customer_email="customer@example.com",
+        )
+        order = SupplierOrder.objects.create(
+            transaction=transaction,
+            supplier=supplier,
+            offer=offer,
+            status=SupplierOrder.Status.SUBMITTING,
+            scheduled_at=timezone.now(),
+            submitted_at=timezone.now(),
+        )
+        place_order.side_effect = SupplierConnectionError(
+            "Insufficient credits: balance is 0."
+        )
+
+        from marketplace.order_services import _process_claimed_supplier_order
+
+        _process_claimed_supplier_order(order.pk)
+        order.refresh_from_db()
+        self.assertTrue(order.supplier_balance_insufficient)
+        self.assertEqual(order.status, SupplierOrder.Status.PROCESSING)
+
+        SupplierOrder.objects.filter(pk=order.pk).update(
+            updated_at=timezone.now() - timedelta(seconds=6),
+        )
+        process_due_supplier_orders()
+
+        self.assertEqual(place_order.call_count, 2)
+        order.refresh_from_db()
+        transaction.refresh_from_db()
+        self.assertEqual(order.status, SupplierOrder.Status.PROCESSING)
+        self.assertEqual(transaction.status, Transaction.Status.PENDING)
+        self.assertFalse(
+            Transaction.objects.filter(
+                reference=f"REF-{transaction.reference}",
+            ).exists(),
+        )
 
 
 class ManualSupplierCheckoutTests(TestCase):
@@ -193,7 +343,7 @@ class ManualSupplierCheckoutTests(TestCase):
         )
         self.client.force_login(user)
 
-        with patch("marketplace.views.submit_supplier_order_now") as submit_order:
+        with patch("marketplace.order_services.submit_supplier_order_now") as submit_order:
             for offer_type, name in (
                 (SupplierOffer.OfferType.ACTIVATION, "Other activation"),
                 (SupplierOffer.OfferType.CREDITS, "Other credits"),

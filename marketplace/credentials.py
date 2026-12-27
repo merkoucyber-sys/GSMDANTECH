@@ -19,6 +19,8 @@ def _fernet():
 
 
 def encrypt_secret(secret):
+    if not isinstance(secret, str):
+        secret = str(secret)
     return _fernet().encrypt(secret.encode("utf-8")).decode("ascii")
 
 

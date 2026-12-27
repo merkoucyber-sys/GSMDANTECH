@@ -14,6 +14,7 @@ class Supplier(models.Model):
     class IntegrationType(models.TextChoices):
         MANUAL = "manual", "Manual fulfillment"
         REST = "rest", "REST API"
+        DHRU_FUSION = "dhru_fusion", "Dhru Fusion"
 
     name = models.CharField(max_length=120, unique=True)
     integration_type = models.CharField(
@@ -22,6 +23,7 @@ class Supplier(models.Model):
         default=IntegrationType.MANUAL,
     )
     api_base_url = models.URLField(blank=True)
+    api_username = models.CharField(max_length=254, blank=True)
     api_credentials_encrypted = models.TextField(blank=True, editable=False)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(default=timezone.now)
@@ -35,6 +37,13 @@ class Supplier(models.Model):
     @property
     def has_api_credentials(self):
         return bool(self.api_credentials_encrypted)
+
+    @property
+    def uses_api(self):
+        return self.integration_type in (
+            self.IntegrationType.REST,
+            self.IntegrationType.DHRU_FUSION,
+        )
 
     def set_api_credentials(self, credentials):
         self.api_credentials_encrypted = encrypt_secret(credentials)
@@ -130,6 +139,7 @@ class SupplierOffer(models.Model):
     class OfferType(models.TextChoices):
         RENTAL = "rental", "Rental"
         ACTIVATION = "activation", "Activation"
+        LICENSE = "license", "License"
         CREDITS = "credits", "Credits"
 
     supplier = models.ForeignKey(
@@ -156,6 +166,7 @@ class SupplierOffer(models.Model):
     def save(self, *args, **kwargs):
         self.requires_registered_email = self.offer_type in (
             self.OfferType.ACTIVATION,
+            self.OfferType.LICENSE,
             self.OfferType.CREDITS,
         )
         if (
@@ -186,9 +197,11 @@ class SupplierOffer(models.Model):
         ):
             return "Instant API"
         if self.offer_type == self.OfferType.ACTIVATION:
-            if self.supplier.integration_type == Supplier.IntegrationType.REST:
+            if self.supplier.uses_api:
                 return "Instant"
             return "Manual processing"
+        if self.offer_type == self.OfferType.LICENSE:
+            return "Instant API" if self.supplier.uses_api else "Manual processing"
         if self.offer_type == self.OfferType.CREDITS:
             if "phoenix" in self.name.casefold():
                 return "Instant · 5–15 minutes"

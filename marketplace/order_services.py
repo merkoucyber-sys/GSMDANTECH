@@ -1,5 +1,7 @@
 import logging
-from datetime import timedelta
+import secrets
+from datetime import datetime, timedelta
+from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -7,9 +9,10 @@ from django.utils import timezone
 from wallet.models import Transaction, Wallet
 from wallet.services import record_platform_sale
 
-from .models import SupplierOffer, SupplierOrder
+from .models import Supplier, SupplierOffer, SupplierOrder
 from .supplier_api import (
     SupplierConnectionError,
+    place_dhru_fusion_order,
     place_flashx_order,
     redact_rental_credentials,
 )
@@ -19,6 +22,126 @@ logger = logging.getLogger(__name__)
 SUPPLIER_BALANCE_RETRY_INTERVAL = timedelta(seconds=5)
 
 
+class InsufficientWalletBalance(Exception):
+    def __init__(self, available, required):
+        self.available = available
+        self.required = required
+        super().__init__("Insufficient wallet balance.")
+
+
+class IdempotencyKeyConflict(Exception):
+    pass
+
+
+class SupplierOfferUnavailable(Exception):
+    pass
+
+
+def create_supplier_order(
+    user,
+    offer,
+    customer_email="",
+    idempotency_key_hash="",
+    request_fingerprint="",
+):
+    if not offer.is_active or not offer.supplier.is_active:
+        raise SupplierOfferUnavailable("This supplier offer is not available.")
+    if (
+        offer.supplier.integration_type == Supplier.IntegrationType.DHRU_FUSION
+        and offer.offer_type not in (
+            SupplierOffer.OfferType.ACTIVATION,
+            SupplierOffer.OfferType.LICENSE,
+        )
+    ) or (
+        offer.supplier.integration_type == Supplier.IntegrationType.REST
+        and offer.offer_type == SupplierOffer.OfferType.LICENSE
+    ):
+        raise SupplierOfferUnavailable(
+            "This offer type is not supported by the supplier API."
+        )
+    if offer.requires_registered_email and not customer_email:
+        raise SupplierOfferUnavailable(
+            "A valid service-provider email is required for this offer."
+        )
+
+    amount = offer.price.quantize(Decimal("0.01"))
+    if amount < Decimal("0.01"):
+        raise SupplierOfferUnavailable("This supplier offer has an invalid price.")
+
+    submitted_at = timezone.now()
+    with transaction.atomic():
+        wallet, _ = Wallet.objects.select_for_update().get_or_create(user=user)
+        if idempotency_key_hash:
+            existing = (
+                Transaction.objects.select_related("supplier_order")
+                .filter(
+                    wallet=wallet,
+                    api_idempotency_key_hash=idempotency_key_hash,
+                )
+                .first()
+            )
+            if existing:
+                if existing.api_request_fingerprint != request_fingerprint:
+                    raise IdempotencyKeyConflict(
+                        "This Idempotency-Key was already used for a different request."
+                    )
+                return existing.supplier_order, False
+
+        if wallet.balance < amount:
+            raise InsufficientWalletBalance(wallet.balance, amount)
+
+        wallet.balance -= amount
+        wallet.save(update_fields=("balance", "updated_at"))
+        is_activation = offer.offer_type == SupplierOffer.OfferType.ACTIVATION
+        supplier_transaction = Transaction.objects.create(
+            wallet=wallet,
+            transaction_type=(
+                Transaction.Type.ACTIVATION
+                if is_activation
+                else (
+                    Transaction.Type.RENTAL
+                    if offer.offer_type == SupplierOffer.OfferType.RENTAL
+                    else (
+                        Transaction.Type.LICENSE
+                        if offer.offer_type == SupplierOffer.OfferType.LICENSE
+                        else Transaction.Type.CREDITS
+                    )
+                )
+            ),
+            amount=amount,
+            status=Transaction.Status.PENDING,
+            description=offer.name,
+            reference=f"SUP-{secrets.token_hex(8).upper()}",
+            customer_email=customer_email,
+            api_idempotency_key_hash=idempotency_key_hash,
+            api_request_fingerprint=request_fingerprint,
+        )
+        manual_fulfillment = (
+            offer.supplier.integration_type == Supplier.IntegrationType.MANUAL
+        )
+        supplier_order = SupplierOrder.objects.create(
+            transaction=supplier_transaction,
+            supplier=offer.supplier,
+            offer=offer,
+            status=(
+                SupplierOrder.Status.PROCESSING
+                if manual_fulfillment
+                else SupplierOrder.Status.SUBMITTING
+            ),
+            scheduled_at=submitted_at,
+            submitted_at=None if manual_fulfillment else submitted_at,
+            status_message=(
+                "Awaiting manual fulfillment by staff."
+                if manual_fulfillment
+                else "Submitting order directly to the supplier API."
+            ),
+        )
+
+    if not manual_fulfillment:
+        supplier_order = submit_supplier_order_now(supplier_order.pk)
+    return supplier_order, True
+
+
 def _is_insufficient_supplier_balance(message):
     message = message.casefold()
     return any(
@@ -26,7 +149,9 @@ def _is_insufficient_supplier_balance(message):
         for phrase in (
             "insufficient balance",
             "insufficient funds",
+            "insufficient credits",
             "not enough balance",
+            "not enough credits",
             "balance is not enough",
             "balance too low",
         )
@@ -47,9 +172,9 @@ def complete_supplier_order(
     allow_open=False,
     allow_submitting=False,
     provider_reference="",
-    rental_username="",
-    rental_password="",
-    rental_expires_at=None,
+    login_username="",
+    login_password="",
+    login_expires_at=None,
 ):
     order = SupplierOrder.objects.select_for_update().select_related(
         "transaction",
@@ -98,11 +223,11 @@ def complete_supplier_order(
     )
     if provider_reference:
         order.provider_reference = provider_reference[:128]
-    if rental_username and rental_password:
+    if login_username and login_password:
         order.set_provider_login(
-            rental_username,
-            rental_password,
-            rental_expires_at,
+            login_username,
+            login_password,
+            login_expires_at,
         )
     order.save(update_fields=(
         "status",
@@ -230,12 +355,26 @@ def _process_claimed_supplier_order(order_id):
         "transaction",
     ).get(pk=order_id)
     try:
-        result = place_flashx_order(
-            order.supplier,
-            order.offer.offer_type,
-            order.offer.service_id,
-            order.transaction.customer_email,
-        )
+        if order.supplier.integration_type == Supplier.IntegrationType.DHRU_FUSION:
+            if order.offer.offer_type not in (
+                SupplierOffer.OfferType.ACTIVATION,
+                SupplierOffer.OfferType.LICENSE,
+            ):
+                raise SupplierConnectionError(
+                    "Dhru Fusion currently supports activation and license offers only."
+                )
+            result = place_dhru_fusion_order(
+                order.supplier,
+                order.offer.service_id,
+                order.transaction.customer_email,
+            )
+        else:
+            result = place_flashx_order(
+                order.supplier,
+                order.offer.offer_type,
+                order.offer.service_id,
+                order.transaction.customer_email,
+            )
     except SupplierConnectionError as error:
         error_message = str(error)
         if order.offer.offer_type == SupplierOffer.OfferType.RENTAL:
@@ -244,7 +383,7 @@ def _process_claimed_supplier_order(order_id):
             _supplier_balance_status_message(error_message)
             if _is_insufficient_supplier_balance(error_message)
             else (
-                f"FlashX rental response needs staff review: {error_message}"
+                f"Supplier rental response needs staff review: {error_message}"
                 if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
                 else f"Supplier submission needs review: {error_message}"
             )
@@ -260,6 +399,30 @@ def _process_claimed_supplier_order(order_id):
     if _is_insufficient_supplier_balance(safe_result_message):
         status_message = _supplier_balance_status_message(safe_result_message)
     elif result.status == "success":
+        rental_username = getattr(result, "rental_username", "")
+        login_username = (
+            rental_username
+            if isinstance(rental_username, str)
+            else getattr(result, "login_username", "")
+        )
+        if not isinstance(login_username, str):
+            login_username = ""
+        rental_password = getattr(result, "rental_password", "")
+        login_password = (
+            rental_password
+            if isinstance(rental_password, str)
+            else getattr(result, "login_password", "")
+        )
+        if not isinstance(login_password, str):
+            login_password = ""
+        rental_expires_at = getattr(result, "rental_expires_at", None)
+        login_expires_at = (
+            rental_expires_at
+            if isinstance(rental_expires_at, datetime)
+            else getattr(result, "login_expires_at", None)
+        )
+        if not isinstance(login_expires_at, datetime):
+            login_expires_at = None
         complete_supplier_order(
             order.pk,
             note=(
@@ -269,28 +432,16 @@ def _process_claimed_supplier_order(order_id):
             ),
             allow_submitting=True,
             provider_reference=result.provider_reference,
-            rental_username=(
-                result.rental_username
-                if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
-                else ""
-            ),
-            rental_password=(
-                result.rental_password
-                if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
-                else ""
-            ),
-            rental_expires_at=(
-                result.rental_expires_at
-                if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
-                else None
-            ),
+            login_username=login_username,
+            login_password=login_password,
+            login_expires_at=login_expires_at,
         )
         return
     elif result.status == "failed":
         fail_supplier_order(
             order.pk,
             note=(
-                "FlashX could not complete the rental; payment refunded."
+                "Supplier could not complete the rental; payment refunded."
                 if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
                 else result.message or "Supplier reported failure; payment refunded."
             ),
@@ -300,7 +451,7 @@ def _process_claimed_supplier_order(order_id):
         return
     else:
         status_message = (
-            "FlashX is still processing the rental."
+            "Supplier is still processing the rental."
             if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
             else result.message or "Supplier is still processing the order."
         )

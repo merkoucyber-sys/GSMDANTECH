@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}API access — GSMDANTECH{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell tool-marketplace-shell customer-portal">
+    {% include "partials/customer_nav.html" %}
+    <aside class="sidebar">
+        <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">G</span><span>GSMDANTECH</span></a>
+        <nav class="side-nav">
+            {% include "partials/dashboard_home_link.html" %}
+            <a href="{% if request.user.is_staff %}{% url 'admin_dashboard' %}{% else %}{% url 'dashboard' %}{% endif %}"><span>⌂</span> Overview</a>
+            <a href="{% url 'wallet' %}"><span>◇</span> Wallet</a>
+            <a href="{% url 'rental_history' %}"><span>▦</span> Rentals</a>
+            <a href="{% url 'account' %}"><span>◎</span> Account</a>
+            <a class="active" href="{% url 'api_access' %}"><span>⌘</span> API access</a>
+        </nav>
+        <div class="sidebar-bottom">
+            <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit"><span>↪</span> Sign out</button></form>
+        </div>
+    </aside>
+    <main class="dashboard-main">
+        <header class="dashboard-header">
+            <button class="mobile-sidebar-toggle" type="button" aria-label="Open navigation">☰</button>
+            <div><p>Developer tools</p><h1>API access</h1></div>
+            <div class="catalog-header-actions">
+                {% include "marketplace/_dashboard_order_menu.html" %}
+                <div class="avatar">{{ request.user.username|first|upper }}</div>
+            </div>
+        </header>
+
+        {% if messages %}
+            {% for message in messages %}<div class="admin-alert {{ message.tags }}">{{ message }}</div>{% endfor %}
+        {% endif %}
+
+        <section class="panel account-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">Reseller API</span><h2>Your API key</h2></div></div>
+            <p>Use this key from your own secure server to access your catalog, wallet, and orders. API orders use your GSMDANTECH wallet and the same supplier fulfillment rules as website orders.</p>
+            <p class="demo-note">Keep your key secret. Do not place it in a browser, mobile app, public repository, or URL. The full key is shown only when you generate it. Generating a new key immediately revokes the old one.</p>
+
+            {% if generated_api_key %}
+                <div class="admin-alert success">
+                    <strong>Copy this API key now. It will not be shown again.</strong>
+                    <p><code>{{ generated_api_key }}</code></p>
+                </div>
+            {% elif api_key_record %}
+                <p>Active key: <code>{{ api_key_record.key_prefix }}…</code>, created {{ api_key_record.created_at|date:"M j, Y H:i" }}.</p>
+                <form method="post" class="account-form">
+                    {% csrf_token %}
+                    <button class="button" type="submit" name="action" value="generate">Generate new key</button>
+                    <button class="action-button danger" type="submit" name="action" value="revoke">Revoke key</button>
+                </form>
+            {% else %}
+                <p>You do not have an API key yet.</p>
+                <form method="post" class="account-form">
+                    {% csrf_token %}
+                    <button class="button" type="submit" name="action" value="generate">Generate API key</button>
+                </form>
+            {% endif %}
+        </section>
+    </main>
+</div>
+{% endblock %}

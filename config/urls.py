@@ -21,6 +21,7 @@ from django.conf.urls.static import static
 from django.views.generic import RedirectView
 
 from accounts import views
+from marketplace import api as marketplace_api
 from marketplace import views as marketplace_views
 from wallet import views as wallet_views
 
@@ -39,6 +40,15 @@ urlpatterns = [
     path('dashboard/', views.dashboard, name='dashboard'),
     path('admin-panel/', views.admin_dashboard, name='admin_dashboard'),
     path('account/', views.account, name='account'),
+    path('account/api-access/', views.api_access, name='api_access'),
+    path('api/v1/catalog/', marketplace_api.api_catalog, name='api_catalog'),
+    path('api/v1/wallet/', marketplace_api.api_wallet, name='api_wallet'),
+    path('api/v1/orders/', marketplace_api.api_orders, name='api_orders'),
+    path(
+        'api/v1/orders/<int:order_id>/',
+        marketplace_api.api_order_detail,
+        name='api_order_detail',
+    ),
     path('wallet/', wallet_views.wallet, name='wallet'),
     path(
         'admin-panel/exchange-rates/',

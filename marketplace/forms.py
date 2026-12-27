@@ -132,26 +132,36 @@ class ResellerPriceForm(forms.Form):
 
 
 class SupplierForm(forms.ModelForm):
+    api_username = forms.EmailField(required=False, max_length=254)
     api_credentials = forms.CharField(
         required=False,
-        label="API key / credentials (optional)",
+        label="API key",
         widget=forms.PasswordInput(
             render_value=False,
             attrs={"autocomplete": "new-password"},
         ),
         help_text=(
-            "For FlashX, paste only the API key. Stored encrypted; leave blank when "
-            "editing to keep existing credentials."
+            "Stored encrypted. Leave blank when editing to keep the current API key."
         ),
     )
 
     class Meta:
         model = Supplier
-        fields = ("name", "integration_type", "api_base_url", "is_active")
+        fields = (
+            "name",
+            "integration_type",
+            "api_base_url",
+            "api_username",
+            "is_active",
+        )
+        labels = {"api_username": "API username / account email"}
         help_texts = {
             "integration_type": (
-                "FlashX-compatible API offers use REST. Other suppliers should use "
-                "Manual fulfillment until their own API integration is available."
+                "Choose FlashX REST API, Dhru Fusion, or Manual fulfillment."
+            ),
+            "api_username": (
+                "Required for Dhru Fusion; use your PureUnlockerPro account email. "
+                "Leave blank for FlashX."
             ),
         }
         widgets = {
@@ -160,12 +170,36 @@ class SupplierForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
-        if cleaned_data.get("integration_type") == Supplier.IntegrationType.REST:
+        integration_type = cleaned_data.get("integration_type")
+        if integration_type in (
+            Supplier.IntegrationType.REST,
+            Supplier.IntegrationType.DHRU_FUSION,
+        ):
             base_url = cleaned_data.get("api_base_url")
             if not base_url:
-                self.add_error("api_base_url", "Enter the REST supplier's API base URL.")
+                self.add_error("api_base_url", "Enter the supplier's API URL.")
             elif urlparse(base_url).scheme.lower() != "https":
-                self.add_error("api_base_url", "REST supplier URLs must use HTTPS.")
+                self.add_error("api_base_url", "Supplier API URLs must use HTTPS.")
+            if (
+                integration_type == Supplier.IntegrationType.DHRU_FUSION
+                and not cleaned_data.get("api_username")
+            ):
+                self.add_error(
+                    "api_username",
+                    "Enter the email address for your Dhru Fusion supplier account.",
+                )
+            changing_api_type = (
+                self.instance.pk
+                and self.instance.integration_type != integration_type
+            )
+            if (
+                not cleaned_data.get("api_credentials")
+                and (
+                    not self.instance.has_api_credentials
+                    or changing_api_type
+                )
+            ):
+                self.add_error("api_credentials", "Enter the supplier's API key.")
         return cleaned_data
 
     def save(self, commit=True):
@@ -200,7 +234,7 @@ class SupplierOfferForm(forms.ModelForm):
         if "service_id" not in self.data:
             cleaned_data["service_id"] = self.instance.service_id
         if (
-            supplier.integration_type == Supplier.IntegrationType.REST
+            supplier.uses_api
             and not cleaned_data.get("service_id")
         ):
             self.add_error(
@@ -252,15 +286,31 @@ class SupplierOfferCreateForm(forms.ModelForm):
         self.fields["offer_type"].choices = (
             (SupplierOffer.OfferType.RENTAL, "Rental"),
             (SupplierOffer.OfferType.ACTIVATION, "Activation"),
+            (SupplierOffer.OfferType.LICENSE, "License"),
             (SupplierOffer.OfferType.CREDITS, "Credits"),
         )
 
     def clean(self):
         cleaned_data = super().clean()
         supplier = cleaned_data.get("supplier")
+        offer_type = cleaned_data.get("offer_type")
+        if supplier and supplier.integration_type == Supplier.IntegrationType.DHRU_FUSION:
+            if offer_type not in (
+                SupplierOffer.OfferType.ACTIVATION,
+                SupplierOffer.OfferType.LICENSE,
+            ):
+                self.add_error(
+                    "offer_type",
+                    "Dhru Fusion currently supports PureUnlockerPro activation and license offers.",
+                )
+        elif offer_type == SupplierOffer.OfferType.LICENSE:
+            self.add_error(
+                "offer_type",
+                "License offers are only supported for Dhru Fusion suppliers.",
+            )
         if (
             supplier
-            and supplier.integration_type == Supplier.IntegrationType.REST
+            and supplier.uses_api
             and not cleaned_data.get("service_id")
         ):
             self.add_error(

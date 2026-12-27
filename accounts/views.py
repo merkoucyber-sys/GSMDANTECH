@@ -2,11 +2,15 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth import get_user_model
 from django.contrib import messages
+from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_http_methods
 
+from .api_keys import issue_reseller_api_key
 from .forms import AccountForm, EmailOrUsernameAuthenticationForm, RegistrationForm
+from .models import ResellerAPIKey
 from marketplace.models import (
     CreditBalance,
     Rental,
@@ -262,3 +266,31 @@ def account(request):
         form = AccountForm(instance=request.user)
 
     return render(request, "accounts/account.html", {"form": form})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def api_access(request):
+    if (
+        request.user.role != get_user_model().Role.RESELLER
+        or request.user.is_staff
+    ):
+        return HttpResponseForbidden("Reseller API access is not available for this account.")
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "generate":
+            generated_api_key = issue_reseller_api_key(request.user)
+            return render(request, "accounts/api_access.html", {
+                "api_key_record": request.user.api_key,
+                "generated_api_key": generated_api_key,
+            })
+        if action == "revoke":
+            ResellerAPIKey.objects.filter(user=request.user).delete()
+            messages.success(request, "Your API key has been revoked.")
+            return redirect("api_access")
+        return HttpResponseForbidden("Unsupported API key action.")
+
+    return render(request, "accounts/api_access.html", {
+        "api_key_record": ResellerAPIKey.objects.filter(user=request.user).first(),
+    })

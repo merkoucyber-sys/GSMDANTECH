@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from marketplace.catalog_sync import sync_flashx_catalog
+from marketplace.catalog_sync import sync_flashx_catalog, sync_supplier_catalog
 from marketplace.models import Supplier, SupplierOffer
 
 
@@ -119,7 +119,55 @@ class FlashXCatalogSyncTests(TestCase):
         self.assertEqual(activation.offer_type, SupplierOffer.OfferType.ACTIVATION)
         self.assertEqual(activation.duration, "1 year")
 
-    @patch("marketplace.views.sync_flashx_catalog")
+    @patch("marketplace.catalog_sync.fetch_dhru_fusion_catalog")
+    def test_dhru_fusion_catalog_imports_server_activation_plans(
+        self,
+        fetch_catalog,
+    ):
+        self.supplier.integration_type = Supplier.IntegrationType.DHRU_FUSION
+        self.supplier.save(update_fields=("integration_type",))
+        fetch_catalog.return_value = {
+            "SUCCESS": [
+                {
+                    "LIST": {
+                        "PURE UNLOCKER PRO Licenses": {
+                            "GROUPTYPE": "SERVER",
+                            "SERVICES": {
+                                "1": {
+                                    "SERVICEID": 1,
+                                    "SERVICETYPE": "SERVER",
+                                    "SERVICENAME": "PURE UNLOCKER PRO 12 Hours",
+                                    "CREDIT": 2,
+                                },
+                                "2": {
+                                    "SERVICEID": 2,
+                                    "SERVICETYPE": "SERVER",
+                                    "SERVICENAME": "PURE UNLOCKER PRO 3 Months",
+                                    "CREDIT": 18,
+                                },
+                            },
+                        },
+                    },
+                },
+            ],
+        }
+
+        created, updated, skipped = sync_supplier_catalog(self.supplier)
+
+        self.assertEqual((created, updated, skipped), (2, 0, ()))
+        offer = SupplierOffer.objects.get(supplier=self.supplier, service_id="2")
+        self.assertEqual(offer.offer_type, SupplierOffer.OfferType.ACTIVATION)
+        self.assertEqual(offer.duration, "3 months")
+        self.assertTrue(offer.requires_registered_email)
+        self.assertFalse(offer.is_active)
+        short_offer = SupplierOffer.objects.get(
+            supplier=self.supplier,
+            service_id="1",
+        )
+        self.assertEqual(short_offer.offer_type, SupplierOffer.OfferType.ACTIVATION)
+        self.assertEqual(short_offer.duration, "12 hours")
+
+    @patch("marketplace.views.sync_supplier_catalog_data")
     def test_admin_sees_details_for_skipped_catalog_services(self, sync_catalog):
         sync_catalog.return_value = (
             0,

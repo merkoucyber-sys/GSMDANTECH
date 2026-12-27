@@ -50,6 +50,7 @@ class Transaction(models.Model):
         RENTAL = "rental", "Rental payment"
         CREDITS = "credits", "Tool credits"
         ACTIVATION = "activation", "Supplier activation"
+        LICENSE = "license", "Supplier license"
         REFUND = "refund", "Refund"
         SALE_INCOME = "sale_income", "Sale income"
 
@@ -65,10 +66,19 @@ class Transaction(models.Model):
     description = models.CharField(max_length=255)
     reference = models.CharField(max_length=64, unique=True)
     customer_email = models.EmailField(blank=True)
+    api_idempotency_key_hash = models.CharField(max_length=64, blank=True)
+    api_request_fingerprint = models.CharField(max_length=64, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("wallet", "api_idempotency_key_hash"),
+                condition=~models.Q(api_idempotency_key_hash=""),
+                name="wallet_unique_api_idempotency_key",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.transaction_type}: {self.amount}"

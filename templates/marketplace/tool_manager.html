@@ -60,7 +60,7 @@
                     <button class="button button-small" type="submit">{{ submit_label }}</button>
                     {% if editing_tool %}<a class="action-button" href="{% url 'tool_product_manager' %}">Cancel</a>{% endif %}
                 </div>
-                {% if not editing_tool %}<p class="demo-note">Use the “Server Services” category for activation/credit offers. To rent tools you own, enable rentals and add available credentials under Tool accounts; rental orders stay unavailable until an account is in stock. Add an HTTPS official website to show an “Open tool” link on the customer tool card.</p>{% endif %}
+                {% if not editing_tool %}<p class="demo-note">Use the “Server Services” category for activation, license, and credit offers. To rent tools you own, enable rentals and add available credentials under Tool accounts; rental orders stay unavailable until an account is in stock. Add an HTTPS official website to show an “Open tool” link on the customer tool card.</p>{% endif %}
             </form>
         </section>
 
@@ -116,7 +116,7 @@
             <div class="panel-heading">
                 <div><span class="panel-kicker">Supplier catalog</span><h2>Add a supplier offer</h2></div>
             </div>
-            <p class="demo-note">Choose an active supplier and set the customer price. For FlashX API offers, enter the exact service ID and choose a supported service type (rental, activation, or credits). For requests you will fulfill manually, choose a Manual fulfillment supplier and leave the service ID blank; requests go directly to staff review. Visible offers appear in the customer catalog.</p>
+            <p class="demo-note">Choose an active supplier and set the customer price. For FlashX, enter its exact service ID and choose rental, activation, or credits. For PureUnlockerPro Dhru Fusion, synchronize its license plans or enter a license service ID. Manual fulfillment suppliers do not use a service ID; their requests go directly to staff review. Visible offers appear in the customer catalog.</p>
             <form method="post" class="tool-product-form">
                 {% csrf_token %}
                 <input type="hidden" name="form_type" value="supplier_offer">
@@ -155,7 +155,7 @@
                                 <td colspan="4">
                                     <form method="post" action="{% url 'update_supplier_offer' offer.id %}" class="tool-row-actions">
                                         {% csrf_token %}
-                                        <input type="text" name="service_id" value="{{ offer.service_id }}" maxlength="128" aria-label="Distributor service ID for {{ offer.name }}" {% if offer.supplier.integration_type == "rest" %}required{% endif %}>
+                                        <input type="text" name="service_id" value="{{ offer.service_id }}" maxlength="128" aria-label="Distributor service ID for {{ offer.name }}" {% if offer.supplier.uses_api %}required{% endif %}>
                                         <input type="number" name="price" value="{{ offer.price|floatformat:2 }}" min="0.01" step="0.01" aria-label="Customer price in USDT for {{ offer.name }}" required>
                                         <label><input type="checkbox" name="is_active" {% if offer.is_active %}checked{% endif %}> Visible</label>
                                         <button class="action-button" type="submit">Save</button>
