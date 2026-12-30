@@ -164,7 +164,8 @@ class DhruFusionConfigurationTests(TestCase):
     def test_supplier_form_saves_account_email_and_encrypted_key(self):
         form = SupplierForm(data={
             "name": "PureUnlockerPro",
-            "integration_type": Supplier.IntegrationType.DHRU_FUSION,
+            "fulfillment_method": "api",
+            "api_protocol": "dhru_fusion",
             "api_base_url": (
                 "https://pureunlockerpro.example/distributor-api.html"
             ),

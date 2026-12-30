@@ -12,6 +12,8 @@ from wallet.services import record_platform_sale
 from .models import Supplier, SupplierOffer, SupplierOrder
 from .supplier_api import (
     SupplierConnectionError,
+    check_configured_rest_order,
+    place_configured_rest_order,
     place_dhru_fusion_order,
     place_flashx_order,
     redact_rental_credentials,
@@ -20,6 +22,7 @@ from .supplier_api import (
 
 logger = logging.getLogger(__name__)
 SUPPLIER_BALANCE_RETRY_INTERVAL = timedelta(seconds=5)
+SUPPLIER_STATUS_POLL_INTERVAL = timedelta(seconds=30)
 
 
 class InsufficientWalletBalance(Exception):
@@ -54,6 +57,7 @@ def create_supplier_order(
         )
     ) or (
         offer.supplier.integration_type == Supplier.IntegrationType.REST
+        and not offer.supplier.api_config
         and offer.offer_type == SupplierOffer.OfferType.LICENSE
     ):
         raise SupplierOfferUnavailable(
@@ -368,6 +372,14 @@ def _process_claimed_supplier_order(order_id):
                 order.offer.service_id,
                 order.transaction.customer_email,
             )
+        elif order.supplier.api_config:
+            result = place_configured_rest_order(
+                order.supplier,
+                order.offer.offer_type,
+                order.offer.service_id,
+                order.transaction.customer_email,
+                order.transaction.reference,
+            )
         else:
             result = place_flashx_order(
                 order.supplier,
@@ -423,6 +435,21 @@ def _process_claimed_supplier_order(order_id):
         )
         if not isinstance(login_expires_at, datetime):
             login_expires_at = None
+        if (
+            order.supplier.api_config
+            and order.offer.offer_type in (
+                SupplierOffer.OfferType.RENTAL,
+                SupplierOffer.OfferType.LICENSE,
+            )
+            and not (login_username and login_password)
+        ):
+            mark_supplier_order_processing(
+                order.pk,
+                "Supplier confirmed the order without returning usable login details. "
+                "Staff review is required.",
+                result.provider_reference,
+            )
+            return
         complete_supplier_order(
             order.pk,
             note=(
@@ -469,6 +496,77 @@ def submit_supplier_order_now(order_id):
     _process_claimed_supplier_order(order_id)
     order.refresh_from_db()
     return order
+
+
+def _poll_configured_rest_order(order_id):
+    order = SupplierOrder.objects.select_related(
+        "supplier",
+        "offer",
+        "transaction",
+    ).get(pk=order_id)
+    if (
+        order.status != SupplierOrder.Status.PROCESSING
+        or not order.supplier.has_configured_order_status_api
+        or not order.provider_reference
+    ):
+        return False
+
+    try:
+        result = check_configured_rest_order(order.supplier, order)
+    except SupplierConnectionError as error:
+        message = str(error)
+        if order.offer.offer_type == SupplierOffer.OfferType.RENTAL:
+            message = redact_rental_credentials(message)
+        mark_supplier_order_processing(
+            order.pk,
+            f"Automatic supplier status check failed: {message}",
+            order.provider_reference,
+        )
+        return True
+
+    safe_message = (
+        redact_rental_credentials(result.message)
+        if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
+        else result.message
+    )
+    if result.status == "success":
+        needs_login = order.offer.offer_type in (
+            SupplierOffer.OfferType.RENTAL,
+            SupplierOffer.OfferType.LICENSE,
+        )
+        if needs_login and not (result.login_username and result.login_password):
+            mark_supplier_order_processing(
+                order.pk,
+                "Supplier confirmed the order without returning usable login details. "
+                "Staff review is required.",
+                result.provider_reference,
+            )
+            return True
+        complete_supplier_order(
+            order.pk,
+            note=safe_message,
+            provider_reference=result.provider_reference,
+            login_username=result.login_username,
+            login_password=result.login_password,
+            login_expires_at=result.login_expires_at,
+        )
+    elif result.status == "failed":
+        fail_supplier_order(
+            order.pk,
+            note=(
+                "Supplier could not complete the rental; payment refunded."
+                if order.offer.offer_type == SupplierOffer.OfferType.RENTAL
+                else safe_message or "Supplier reported failure; payment refunded."
+            ),
+            provider_reference=result.provider_reference,
+        )
+    else:
+        mark_supplier_order_processing(
+            order.pk,
+            safe_message or "Supplier is still processing the order.",
+            result.provider_reference,
+        )
+    return True
 
 
 def process_due_supplier_orders(batch_size=25):
@@ -540,4 +638,34 @@ def process_due_supplier_orders(batch_size=25):
                 order_id,
                 "Supplier response could not be confirmed. Manual review is required.",
             )
-    return len(due_order_ids)
+
+    configured_supplier_ids = [
+        supplier.pk
+        for supplier in Supplier.objects.filter(
+            integration_type=Supplier.IntegrationType.REST,
+            is_active=True,
+        )
+        if supplier.has_configured_order_status_api
+    ]
+    status_order_ids = list(
+        SupplierOrder.objects.filter(
+            supplier_id__in=configured_supplier_ids,
+            status=SupplierOrder.Status.PROCESSING,
+            provider_reference__gt="",
+            updated_at__lte=now - SUPPLIER_STATUS_POLL_INTERVAL,
+        ).order_by("updated_at").values_list("pk", flat=True)[:batch_size]
+    )
+    for order_id in status_order_ids:
+        try:
+            _poll_configured_rest_order(order_id)
+        except Exception:
+            logger.exception(
+                "Unexpected error while checking supplier order %s; "
+                "leaving it for manual review.",
+                order_id,
+            )
+            mark_supplier_order_processing(
+                order_id,
+                "Supplier status could not be confirmed. Manual review is required.",
+            )
+    return len(due_order_ids) + len(status_order_ids)

@@ -1,6 +1,7 @@
+import json
 from datetime import timedelta
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from cryptography.fernet import Fernet
 from django.contrib.auth import get_user_model
@@ -8,9 +9,9 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from marketplace.forms import SupplierOfferCreateForm
+from marketplace.forms import SupplierForm, SupplierOfferCreateForm
 from marketplace.models import Supplier, SupplierOffer, SupplierOrder
-from marketplace.order_services import process_due_supplier_orders
+from marketplace.order_services import create_supplier_order, process_due_supplier_orders
 from marketplace.supplier_api import SupplierOrderResult
 from marketplace.supplier_api import SupplierConnectionError
 from wallet.models import Transaction, Wallet
@@ -176,6 +177,236 @@ class FlashXRentalReplyTests(TestCase):
         self.assertEqual(result.provider_reference, "FX-90")
         self.assertEqual(result.login_username, "rental-user")
         self.assertEqual(result.login_password, "rental-pass-01")
+
+
+@override_settings(
+    TOOL_CREDENTIALS_ENCRYPTION_KEY=Fernet.generate_key().decode("ascii"),
+)
+class ConfigurableRestSupplierTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="rest-customer",
+            email="rest-customer@example.com",
+            password="test-password",
+        )
+        self.wallet = Wallet.objects.get(user=self.user)
+        self.wallet.balance = Decimal("50.00")
+        self.wallet.save(update_fields=("balance", "updated_at"))
+        self.api_config = {
+            "auth": {"type": "api_key_header", "header": "X-API-Key"},
+            "submit": {
+                "method": "POST",
+                "path": "/orders",
+                "fields": {"provider_reference": "data.id"},
+                "body": {
+                    "service_id": "{{service_id}}",
+                    "email": "{{customer_email}}",
+                    "client_reference": "{{client_reference}}",
+                },
+            },
+            "status": {
+                "method": "GET",
+                "path": "/orders/{{provider_reference}}",
+                "fields": {
+                    "status": "order.status",
+                    "provider_reference": "order.id",
+                    "message": "order.reply",
+                },
+                "status_values": {
+                    "success": ["replied"],
+                    "failed": ["failed", "rejected"],
+                },
+            },
+        }
+        self.supplier = Supplier.objects.create(
+            name="Configurable REST",
+            integration_type=Supplier.IntegrationType.REST,
+            api_base_url="https://supplier.example/api/v1",
+            api_config=self.api_config,
+        )
+        self.supplier.set_api_credentials("private-api-token")
+        self.supplier.save(update_fields=("api_credentials_encrypted",))
+        self.offer = SupplierOffer.objects.create(
+            supplier=self.supplier,
+            name="Configured rental",
+            offer_type=SupplierOffer.OfferType.RENTAL,
+            duration="24 hours",
+            description="Configured REST rental",
+            service_id="service-42",
+            price=Decimal("10.00"),
+        )
+
+    def test_supplier_form_saves_rest_configuration_and_rejects_absolute_paths(self):
+        valid_config = json.dumps(self.api_config)
+        form = SupplierForm(data={
+            "name": "Configured supplier",
+            "fulfillment_method": "api",
+            "api_protocol": "rest",
+            "api_base_url": "https://supplier.example/api",
+            "api_username": "",
+            "api_credentials": "supplier-token",
+            "api_config_json": valid_config,
+            "is_active": "on",
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        supplier = form.save()
+        self.assertEqual(supplier.api_config, self.api_config)
+        self.assertNotIn("supplier-token", supplier.api_credentials_encrypted)
+
+        unsafe_config = json.loads(valid_config)
+        unsafe_config["status"]["path"] = "https://other.example/orders/{{provider_reference}}"
+        unsafe_form = SupplierForm(data={
+            "name": "Unsafe supplier",
+            "fulfillment_method": "api",
+            "api_protocol": "rest",
+            "api_base_url": "https://supplier.example/api",
+            "api_credentials": "supplier-token",
+            "api_config_json": json.dumps(unsafe_config),
+            "is_active": "on",
+        })
+        self.assertFalse(unsafe_form.is_valid())
+        self.assertIn("api_config_json", unsafe_form.errors)
+
+    def test_supplier_form_maps_simple_choices_to_existing_integrations(self):
+        form = SupplierForm(data={
+            "name": "Manual supplier",
+            "fulfillment_method": "manual",
+            "api_protocol": "rest",
+            "is_active": "on",
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        manual_supplier = form.save()
+        self.assertEqual(
+            manual_supplier.integration_type,
+            Supplier.IntegrationType.MANUAL,
+        )
+
+        for protocol, expected_type in (
+            ("flashx", Supplier.IntegrationType.REST),
+            ("dhru_fusion", Supplier.IntegrationType.DHRU_FUSION),
+        ):
+            api_form = SupplierForm(data={
+                "name": f"{protocol} supplier",
+                "fulfillment_method": "api",
+                "api_protocol": protocol,
+                "api_base_url": "https://supplier.example/api",
+                "api_username": (
+                    "supplier@example.com" if protocol == "dhru_fusion" else ""
+                ),
+                "api_credentials": "supplier-token",
+                "is_active": "on",
+            })
+            self.assertTrue(api_form.is_valid(), api_form.errors)
+            self.assertEqual(api_form.save().integration_type, expected_type)
+
+    def test_changing_api_protocol_ignores_hidden_rest_configuration(self):
+        form = SupplierForm(data={
+            "name": self.supplier.name,
+            "fulfillment_method": "api",
+            "api_protocol": "dhru_fusion",
+            "api_base_url": "https://supplier.example/distributor-api.html",
+            "api_username": "supplier@example.com",
+            "api_credentials": "new-supplier-token",
+            "is_active": "on",
+        }, instance=self.supplier)
+        self.assertTrue(form.is_valid(), form.errors)
+        supplier = form.save()
+        self.assertEqual(
+            supplier.integration_type,
+            Supplier.IntegrationType.DHRU_FUSION,
+        )
+        self.assertEqual(supplier.api_config, {})
+
+    def test_supplier_manager_renders_the_rest_configuration_example(self):
+        admin = get_user_model().objects.create_superuser(
+            username="rest-admin",
+            email="rest-admin@example.com",
+            password="test-password",
+        )
+        self.client.force_login(admin)
+
+        response = self.client.get(reverse("supplier_manager"))
+
+        self.assertContains(response, "Fulfillment method")
+        self.assertContains(response, ">Manual</option>")
+        self.assertContains(response, ">API</option>")
+        self.assertContains(response, "API protocol")
+        self.assertContains(response, "REST order configuration (JSON)")
+        self.assertContains(response, "provider_reference")
+
+    @patch("marketplace.order_services.record_platform_sale")
+    @patch("marketplace.supplier_api.build_opener")
+    def test_later_status_reply_is_saved_to_the_customers_history(
+        self,
+        build_opener,
+        record_sale,
+    ):
+        def response_for(payload):
+            response = MagicMock()
+            response.__enter__.return_value = response
+            response.getcode.return_value = 200
+            response.read.return_value = json.dumps(payload).encode("utf-8")
+            return response
+
+        opener = build_opener.return_value
+        opener.open.side_effect = [
+            response_for({
+                "data": {"id": "DIST-9001"},
+            }),
+            response_for({
+                "order": {
+                    "id": "DIST-9001",
+                    "status": "replied",
+                    "reply": (
+                        "Login: rental-user | Password: rental-pass\n"
+                        "Valid until: 2027-01-01T10:00:00+00:00 (UTC)"
+                    ),
+                },
+            }),
+        ]
+
+        order, created = create_supplier_order(self.user, self.offer)
+        self.assertTrue(created)
+        self.assertEqual(order.status, SupplierOrder.Status.PROCESSING)
+        self.assertEqual(order.provider_reference, "DIST-9001")
+        submit_request = opener.open.call_args_list[0].args[0]
+        self.assertEqual(submit_request.get_method(), "POST")
+        self.assertEqual(
+            json.loads(submit_request.data.decode("utf-8")),
+            {
+                "service_id": "service-42",
+                "email": "",
+                "client_reference": order.transaction.reference,
+            },
+        )
+        self.assertEqual(
+            submit_request.get_header("X-api-key"),
+            "private-api-token",
+        )
+
+        SupplierOrder.objects.filter(pk=order.pk).update(
+            updated_at=timezone.now() - timedelta(minutes=1),
+        )
+        process_due_supplier_orders()
+
+        order.refresh_from_db()
+        order.transaction.refresh_from_db()
+        self.assertEqual(order.status, SupplierOrder.Status.COMPLETED)
+        self.assertEqual(order.transaction.status, Transaction.Status.COMPLETED)
+        self.assertEqual(order.provider_login_username, "rental-user")
+        self.assertEqual(order.get_provider_login_password(), "rental-pass")
+        self.assertNotIn("rental-pass", order.provider_login_password_encrypted)
+        self.assertEqual(record_sale.call_count, 1)
+        status_request = opener.open.call_args_list[1].args[0]
+        self.assertEqual(
+            status_request.full_url,
+            "https://supplier.example/api/v1/orders/DIST-9001",
+        )
+
+        self.client.force_login(self.user)
+        history = self.client.get(reverse("rental_history"))
+        self.assertContains(history, "rental-user")
+        self.assertContains(history, "rental-pass")
 
 
 @override_settings(

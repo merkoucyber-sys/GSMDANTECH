@@ -1,5 +1,9 @@
+import json
+import re
+
 from django import forms
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.utils.text import slugify
 from urllib.parse import urlparse
 
@@ -176,16 +180,40 @@ class ResellerPriceForm(forms.Form):
 
 
 class SupplierForm(forms.ModelForm):
-    api_username = forms.EmailField(required=False, max_length=254)
+    fulfillment_method = forms.ChoiceField(
+        choices=(("manual", "Manual"), ("api", "API")),
+        initial="manual",
+        label="Fulfillment method",
+    )
+    api_protocol = forms.ChoiceField(
+        choices=(
+            ("rest", "Universal REST API"),
+            ("flashx", "FlashX"),
+            ("dhru_fusion", "Dhru Fusion"),
+        ),
+        initial="rest",
+        label="API protocol",
+    )
+    api_username = forms.CharField(required=False, max_length=254)
     api_credentials = forms.CharField(
         required=False,
-        label="API key",
+        label="API key / token / password",
         widget=forms.PasswordInput(
             render_value=False,
             attrs={"autocomplete": "new-password"},
         ),
         help_text=(
-            "Stored encrypted. Leave blank when editing to keep the current API key."
+            "Stored encrypted. Leave blank when editing to keep the current credential."
+        ),
+    )
+    api_config_json = forms.CharField(
+        required=False,
+        label="REST order configuration (JSON)",
+        widget=forms.Textarea(attrs={"rows": 14, "spellcheck": "false"}),
+        help_text=(
+            "For a configurable REST API, enter its submit and status endpoints, "
+            "authentication mode, request body, and response field paths. Leave "
+            "blank for the built-in FlashX integration or Dhru Fusion."
         ),
     )
 
@@ -193,19 +221,15 @@ class SupplierForm(forms.ModelForm):
         model = Supplier
         fields = (
             "name",
-            "integration_type",
             "api_base_url",
             "api_username",
+            "api_config_json",
             "is_active",
         )
         labels = {"api_username": "API username / account email"}
         help_texts = {
-            "integration_type": (
-                "Choose FlashX REST API, Dhru Fusion, or Manual fulfillment."
-            ),
             "api_username": (
-                "Required for Dhru Fusion; use your PureUnlockerPro account email. "
-                "Leave blank for FlashX."
+                "Used as the username for Basic authentication and by Dhru Fusion."
             ),
         }
         widgets = {
@@ -214,23 +238,85 @@ class SupplierForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
-        integration_type = cleaned_data.get("integration_type")
-        if integration_type in (
-            Supplier.IntegrationType.REST,
-            Supplier.IntegrationType.DHRU_FUSION,
-        ):
+        fulfillment_method = cleaned_data.get("fulfillment_method")
+        api_protocol = cleaned_data.get("api_protocol")
+        integration_type = Supplier.IntegrationType.MANUAL
+        if fulfillment_method == "api":
+            integration_type = (
+                Supplier.IntegrationType.DHRU_FUSION
+                if api_protocol == "dhru_fusion"
+                else Supplier.IntegrationType.REST
+            )
+        cleaned_data["integration_type"] = integration_type
+
+        uses_rest_configuration = (
+            fulfillment_method == "api" and api_protocol == "rest"
+        )
+        raw_config = (
+            cleaned_data.get("api_config_json", "").strip()
+            if uses_rest_configuration
+            else ""
+        )
+        api_config = {}
+        if raw_config:
+            try:
+                api_config = json.loads(raw_config)
+            except json.JSONDecodeError as error:
+                self.add_error(
+                    "api_config_json",
+                    f"Enter valid JSON (line {error.lineno}, column {error.colno}).",
+                )
+            else:
+                if isinstance(api_config, dict):
+                    self._validate_api_config(api_config)
+                else:
+                    self.add_error(
+                        "api_config_json",
+                        "The REST configuration must be a JSON object.",
+                    )
+                    api_config = {}
+        if uses_rest_configuration and not api_config:
+            self.add_error(
+                "api_config_json",
+                "Enter the distributor's REST order configuration.",
+            )
+        cleaned_data["api_config"] = api_config
+
+        if fulfillment_method == "api":
             base_url = cleaned_data.get("api_base_url")
             if not base_url:
                 self.add_error("api_base_url", "Enter the supplier's API URL.")
             elif urlparse(base_url).scheme.lower() != "https":
                 self.add_error("api_base_url", "Supplier API URLs must use HTTPS.")
             if (
-                integration_type == Supplier.IntegrationType.DHRU_FUSION
+                api_protocol == "dhru_fusion"
                 and not cleaned_data.get("api_username")
             ):
                 self.add_error(
                     "api_username",
                     "Enter the email address for your Dhru Fusion supplier account.",
+                )
+            elif (
+                api_protocol == "dhru_fusion"
+                and cleaned_data.get("api_username")
+            ):
+                try:
+                    forms.EmailField().clean(cleaned_data["api_username"])
+                except ValidationError:
+                    self.add_error(
+                        "api_username",
+                        "Enter a valid email address for your Dhru Fusion account.",
+                    )
+            auth_config = api_config.get("auth") if api_config else None
+            auth_type = (
+                auth_config.get("type")
+                if isinstance(auth_config, dict)
+                else ""
+            )
+            if auth_type == "basic" and not cleaned_data.get("api_username"):
+                self.add_error(
+                    "api_username",
+                    "Enter the username required by this supplier's Basic authentication.",
                 )
             changing_api_type = (
                 self.instance.pk
@@ -242,18 +328,209 @@ class SupplierForm(forms.ModelForm):
                     not self.instance.has_api_credentials
                     or changing_api_type
                 )
+                and auth_type != "none"
             ):
-                self.add_error("api_credentials", "Enter the supplier's API key.")
+                self.add_error(
+                    "api_credentials",
+                    "Enter the supplier's API key, token, or password.",
+                )
         return cleaned_data
+
+    def _validate_api_config(self, config):
+        auth = config.get("auth")
+        if not isinstance(auth, dict) or auth.get("type") not in (
+            "none",
+            "api_key_header",
+            "bearer",
+            "basic",
+        ):
+            self.add_error(
+                "api_config_json",
+                "Set auth.type to none, api_key_header, bearer, or basic.",
+            )
+        elif auth.get("type") == "api_key_header" and not re.fullmatch(
+            r"[A-Za-z0-9-]+",
+            str(auth.get("header", "")),
+        ):
+            self.add_error(
+                "api_config_json",
+                "Set auth.header when auth.type is api_key_header.",
+            )
+
+        for name in ("submit", "status"):
+            operation = config.get(name)
+            if not isinstance(operation, dict):
+                self.add_error(
+                    "api_config_json",
+                    f"Add a {name} object with a method and relative path.",
+                )
+                continue
+            method = operation.get("method")
+            path = operation.get("path")
+            if method not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+                self.add_error(
+                    "api_config_json",
+                    f"{name}.method must be GET, POST, PUT, PATCH, or DELETE.",
+                )
+            if (
+                not isinstance(path, str)
+                or not path.startswith("/")
+                or path.startswith("//")
+                or "://" in path
+                or ".." in path.split("/")
+                or "#" in path
+                or "\r" in path
+                or "\n" in path
+            ):
+                self.add_error(
+                    "api_config_json",
+                    f"{name}.path must be a relative API path beginning with /.",
+                )
+            headers = operation.get("headers", {})
+            if not isinstance(headers, dict) or any(
+                not isinstance(key, str)
+                or not re.fullmatch(r"[A-Za-z0-9-]+", key)
+                or not isinstance(value, str)
+                or "\r" in value
+                or "\n" in value
+                for key, value in headers.items()
+            ):
+                self.add_error(
+                    "api_config_json",
+                    f"{name}.headers must map header names to text values.",
+                )
+            allowed_variables = {
+                "service_id",
+                "offer_type",
+                "customer_email",
+                "client_reference",
+            }
+            if name == "status":
+                allowed_variables.add("provider_reference")
+            self._validate_template_variables(
+                operation.get("path", ""),
+                allowed_variables,
+            )
+            request_variables = allowed_variables | {
+                "api_credential",
+                "api_username",
+            }
+            self._validate_template_variables(
+                {
+                    "headers": operation.get("headers", {}),
+                    "body": operation.get("body"),
+                },
+                request_variables,
+            )
+            if name == "submit" and "fields" in operation:
+                submit_fields = operation["fields"]
+                if (
+                    not isinstance(submit_fields, dict)
+                    or any(
+                        not isinstance(path, str)
+                        for path in submit_fields.values()
+                    )
+                    or not isinstance(
+                        submit_fields.get("provider_reference"),
+                        str,
+                    )
+                    or not submit_fields.get("provider_reference")
+                    or (
+                        "status" in submit_fields
+                        and not isinstance(submit_fields["status"], str)
+                    )
+                ):
+                    self.add_error(
+                        "api_config_json",
+                        "submit.fields must map provider_reference, and optionally status, to response paths.",
+                    )
+
+        status = config.get("status")
+        if isinstance(status, dict):
+            fields = status.get("fields")
+            if (
+                not isinstance(fields, dict)
+                or any(
+                    not isinstance(path, str)
+                    for path in fields.values()
+                )
+                or not isinstance(fields.get("status"), str)
+                or not fields.get("status")
+                or not isinstance(fields.get("provider_reference"), str)
+                or not fields.get("provider_reference")
+            ):
+                self.add_error(
+                    "api_config_json",
+                    "status.fields must map status and provider_reference to response paths.",
+                )
+            status_values = status.get("status_values", {})
+            if not isinstance(status_values, dict) or any(
+                key not in ("success", "failed", "pending")
+                or not isinstance(values, list)
+                or any(not isinstance(value, str) for value in values)
+                for key, values in status_values.items()
+            ):
+                self.add_error(
+                    "api_config_json",
+                    "status.status_values must map success, failed, or pending to lists of provider status values.",
+                )
+
+    def _validate_template_variables(self, value, allowed_variables):
+        if isinstance(value, dict):
+            for item in value.values():
+                self._validate_template_variables(item, allowed_variables)
+        elif isinstance(value, list):
+            for item in value:
+                self._validate_template_variables(item, allowed_variables)
+        elif isinstance(value, str):
+            for name in re.findall(r"\{\{([^{}]+)\}\}", value):
+                if name not in allowed_variables:
+                    self.add_error(
+                        "api_config_json",
+                        f"Unknown REST template variable: {{{{{name}}}}}.",
+                    )
 
     def save(self, commit=True):
         supplier = super().save(commit=False)
+        supplier.integration_type = self.cleaned_data["integration_type"]
         credentials = self.cleaned_data.get("api_credentials")
         if credentials:
             supplier.set_api_credentials(credentials)
+        supplier.api_config = self.cleaned_data.get("api_config", {})
         if commit:
             supplier.save()
         return supplier
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.order_fields(
+            (
+                "name",
+                "fulfillment_method",
+                "api_protocol",
+                "api_base_url",
+                "api_username",
+                "api_credentials",
+                "api_config_json",
+                "is_active",
+            )
+        )
+        if self.instance.pk:
+            is_api = self.instance.uses_api
+            self.fields["fulfillment_method"].initial = (
+                "api" if is_api else "manual"
+            )
+            if self.instance.integration_type == Supplier.IntegrationType.DHRU_FUSION:
+                self.fields["api_protocol"].initial = "dhru_fusion"
+            elif self.instance.api_config:
+                self.fields["api_protocol"].initial = "rest"
+            else:
+                self.fields["api_protocol"].initial = "flashx"
+        if self.instance.pk and self.instance.api_config:
+            self.fields["api_config_json"].initial = json.dumps(
+                self.instance.api_config,
+                indent=2,
+            )
 
 
 class SupplierOfferForm(forms.ModelForm):
@@ -347,7 +624,14 @@ class SupplierOfferCreateForm(forms.ModelForm):
                     "offer_type",
                     "Dhru Fusion currently supports PureUnlockerPro activation and license offers.",
                 )
-        elif offer_type == SupplierOffer.OfferType.LICENSE:
+        elif (
+            offer_type == SupplierOffer.OfferType.LICENSE
+            and not (
+                supplier
+                and supplier.integration_type == Supplier.IntegrationType.REST
+                and supplier.api_config
+            )
+        ):
             self.add_error(
                 "offer_type",
                 "License offers are only supported for Dhru Fusion suppliers.",

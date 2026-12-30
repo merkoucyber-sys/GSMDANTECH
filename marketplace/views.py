@@ -605,6 +605,12 @@ def test_supplier_connection(request, supplier_id):
         messages.error(request, "Activate this supplier before testing its connection.")
     elif not supplier.uses_api:
         messages.error(request, "Only API suppliers can be connection-tested.")
+    elif supplier.api_config:
+        messages.info(
+            request,
+            "Configured REST settings are checked when an order is submitted; "
+            "a connection test cannot place a supplier order.",
+        )
     else:
         try:
             test_supplier_connection_api(supplier)
@@ -627,6 +633,12 @@ def sync_supplier_catalog(request, supplier_id):
         messages.error(request, "Activate this supplier before syncing its catalog.")
     elif not supplier.uses_api:
         messages.error(request, "Only API suppliers can sync a catalog.")
+    elif supplier.api_config:
+        messages.error(
+            request,
+            "Catalog sync is not configured for custom REST suppliers. "
+            "Add their offers using the exact service IDs from the distributor.",
+        )
     else:
         try:
             created_count, updated_count, skipped_types = sync_supplier_catalog_data(supplier)
@@ -679,6 +691,7 @@ def _supplier_form_view(request, supplier=None):
             configured_supplier.is_active
             and configured_supplier.uses_api
             and configured_supplier.has_api_credentials
+            and not configured_supplier.api_config
         ):
             try:
                 configured_supplier.display_balance = fetch_supplier_balance(
@@ -719,12 +732,18 @@ def supplier_order_manager(request):
         ),
         is_active=True,
     ):
+        if supplier.api_config:
+            continue
         try:
             supplier_balances[supplier.pk] = fetch_supplier_balance(supplier)
         except (ImproperlyConfigured, SupplierConnectionError):
             supplier_balances[supplier.pk] = None
     for order in open_orders:
-        order.supplier.display_balance = supplier_balances.get(order.supplier_id)
+        order.supplier.display_balance = (
+            supplier_balances.get(order.supplier_id)
+            if not order.supplier.api_config
+            else None
+        )
     return render(request, "marketplace/supplier_order_manager.html", {
         "open_orders": open_orders,
         "current_time": current_time,
@@ -1326,6 +1345,7 @@ def buy_supplier_offer(request, offer_id):
         )
     ) or (
         offer.supplier.integration_type == Supplier.IntegrationType.REST
+        and not offer.supplier.api_config
         and offer.offer_type == SupplierOffer.OfferType.LICENSE
     ):
         messages.error(request, "This offer type is not supported by the supplier API.")

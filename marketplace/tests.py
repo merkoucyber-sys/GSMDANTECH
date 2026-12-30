@@ -349,7 +349,8 @@ class ToolMarketplaceTests(TestCase):
             reverse("supplier_manager"),
             {
                 "name": "Mapped supplier",
-                "integration_type": Supplier.IntegrationType.REST,
+                "fulfillment_method": "api",
+                "api_protocol": "flashx",
                 "api_base_url": "https://supplier.example/api",
                 "api_credentials": '{"token":"private-value"}',
                 "is_active": "on",
@@ -392,7 +393,8 @@ class ToolMarketplaceTests(TestCase):
             reverse("edit_supplier", args=[supplier.pk]),
             {
                 "name": "Mapped supplier updated",
-                "integration_type": Supplier.IntegrationType.REST,
+                "fulfillment_method": "api",
+                "api_protocol": "flashx",
                 "api_base_url": "https://supplier.example/v2",
                 "api_credentials": "",
                 "is_active": "on",

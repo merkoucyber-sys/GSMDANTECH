@@ -48,7 +48,7 @@
                 {% if form.non_field_errors %}<div class="form-alert">{{ form.non_field_errors }}</div>{% endif %}
                 <div class="tool-product-fields">
                     {% for field in form %}
-                        <div class="tool-product-field">
+                        <div class="tool-product-field" data-supplier-field="{{ field.name }}">
                             {{ field.label_tag }}{{ field }}
                             {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
                             {{ field.errors }}
@@ -59,7 +59,39 @@
                     <button class="button button-small" type="submit">{% if editing_supplier %}Save supplier{% else %}Add supplier{% endif %}</button>
                     {% if editing_supplier %}<a class="action-button" href="{% url 'supplier_manager' %}">Cancel</a>{% endif %}
                 </div>
-                <p class="demo-note">FlashX uses its REST API and API key. PureUnlockerPro uses Dhru Fusion with its distributor API URL, account email, and API key. Use Test connection and Sync catalog after configuring either API supplier. New offers remain hidden until you set a customer price and publish them. Manual fulfillment records orders for staff and does not call a supplier API.</p>
+                <p class="demo-note">Choose Manual to send orders to staff for fulfillment, or API to connect a distributor. For API suppliers, select the distributor protocol. Universal REST APIs use the JSON configuration below; FlashX and Dhru Fusion use their built-in integrations. For a REST distributor, provide its API URL, credentials, submit/status endpoints, authentication, and response field paths. Pending REST orders are checked every 30 seconds, and returned rental/license logins are saved to customer history. Add offers with the exact distributor service IDs; new offers remain hidden until priced and published.</p>
+                <details class="demo-note">
+                    <summary>Example REST order configuration</summary>
+                    <pre>{% verbatim %}{
+  "auth": {"type": "api_key_header", "header": "X-API-Key"},
+  "submit": {
+    "method": "POST",
+    "path": "/orders",
+    "fields": {"provider_reference": "order.id"},
+    "body": {
+      "service_id": "{{service_id}}",
+      "email": "{{customer_email}}",
+      "client_reference": "{{client_reference}}"
+    }
+  },
+  "status": {
+    "method": "GET",
+    "path": "/orders/{{provider_reference}}",
+    "fields": {
+      "status": "order.status",
+      "provider_reference": "order.id",
+      "message": "order.reply",
+      "username": "order.username",
+      "password": "order.password",
+      "expires_at": "order.expires_at"
+    },
+    "status_values": {
+      "success": ["completed", "replied", "expired"],
+      "failed": ["failed", "rejected"]
+    }
+  }
+}{% endverbatim %}</pre>
+                </details>
             </form>
         </section>
 
@@ -74,20 +106,22 @@
                         {% for supplier in suppliers %}
                             <tr>
                                 <td>{{ supplier.name }}</td>
-                                <td>{% if supplier.integration_type == "rest" %}FlashX REST API{% elif supplier.integration_type == "dhru_fusion" %}Dhru Fusion{% else %}Manual fulfillment{% endif %}</td>
+                                <td>{% if supplier.integration_type == "rest" %}API — {% if supplier.api_config %}Universal REST{% else %}FlashX{% endif %}{% elif supplier.integration_type == "dhru_fusion" %}API — Dhru Fusion{% else %}Manual{% endif %}</td>
                                 <td>{{ supplier.api_base_url|default:"—" }}</td>
                                 <td>{{ supplier.products.count }}</td>
                                 <td>{% if supplier.has_api_credentials %}Encrypted and stored{% else %}Not set{% endif %}</td>
                                 <td>
-                                    {% if supplier.uses_api %}
+                                    {% if supplier.uses_api and not supplier.api_config %}
                                         {% if supplier.display_balance is not None %}{{ supplier.display_balance|floatformat:2 }}{% if supplier.integration_type == "dhru_fusion" %} USD credits{% else %} credits{% endif %}{% else %}Unavailable{% endif %}
+                                    {% elif supplier.uses_api %}
+                                        Not configured
                                     {% else %}
                                         —
                                     {% endif %}
                                 </td>
                                 <td class="table-actions">
                                     <a class="action-button" href="{% url 'edit_supplier' supplier.id %}">Edit</a>
-                                    {% if supplier.uses_api %}
+                                    {% if supplier.uses_api and not supplier.api_config %}
                                         <form method="post" action="{% url 'test_supplier_connection' supplier.id %}">
                                             {% csrf_token %}
                                             <button class="action-button" type="submit">Test connection</button>
@@ -108,4 +142,25 @@
         </section>
     </main>
 </div>
+<script>
+    (() => {
+        const method = document.getElementById("id_fulfillment_method");
+        const protocol = document.getElementById("id_api_protocol");
+        if (!method || !protocol) return;
+
+        const setVisibility = () => {
+            const isApi = method.value === "api";
+            const isRest = isApi && protocol.value === "rest";
+            document.querySelector('[data-supplier-field="api_protocol"]').hidden = !isApi;
+            ["api_base_url", "api_username", "api_credentials"].forEach((name) => {
+                document.querySelector(`[data-supplier-field="${name}"]`).hidden = !isApi;
+            });
+            document.querySelector('[data-supplier-field="api_config_json"]').hidden = !isRest;
+        };
+
+        method.addEventListener("change", setVisibility);
+        protocol.addEventListener("change", setVisibility);
+        setVisibility();
+    })();
+</script>
 {% endblock %}

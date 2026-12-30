@@ -304,7 +304,10 @@ def _sync_supplier_services(supplier, items):
 
 
 def sync_flashx_catalog(supplier):
-    if supplier.integration_type != Supplier.IntegrationType.REST:
+    if (
+        supplier.integration_type != Supplier.IntegrationType.REST
+        or supplier.api_config
+    ):
         raise SupplierConnectionError("Only FlashX suppliers can sync this catalog.")
     return _sync_supplier_services(
         supplier,
@@ -314,6 +317,10 @@ def sync_flashx_catalog(supplier):
 
 def sync_supplier_catalog(supplier):
     if supplier.integration_type == Supplier.IntegrationType.REST:
+        if supplier.api_config:
+            raise SupplierConnectionError(
+                "Catalog sync is not configured for custom REST suppliers."
+            )
         return sync_flashx_catalog(supplier)
     if supplier.integration_type == Supplier.IntegrationType.DHRU_FUSION:
         return _sync_supplier_services(

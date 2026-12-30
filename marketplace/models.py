@@ -25,6 +25,7 @@ class Supplier(models.Model):
     api_base_url = models.URLField(blank=True)
     api_username = models.CharField(max_length=254, blank=True)
     api_credentials_encrypted = models.TextField(blank=True, editable=False)
+    api_config = models.JSONField(default=dict, blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -43,6 +44,14 @@ class Supplier(models.Model):
         return self.integration_type in (
             self.IntegrationType.REST,
             self.IntegrationType.DHRU_FUSION,
+        )
+
+    @property
+    def has_configured_order_status_api(self):
+        return bool(
+            self.integration_type == self.IntegrationType.REST
+            and isinstance(self.api_config, dict)
+            and self.api_config.get("status")
         )
 
     def set_api_credentials(self, credentials):

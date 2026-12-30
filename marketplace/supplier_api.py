@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
@@ -471,6 +471,317 @@ def redact_rental_credentials(message):
         "Password details redacted.",
         message,
         flags=re.IGNORECASE,
+    )
+
+
+def _json_path_value(payload, path):
+    if not isinstance(path, str) or not path:
+        return None
+    if path.startswith("/"):
+        parts = [
+            part.replace("~1", "/").replace("~0", "~")
+            for part in path[1:].split("/")
+        ]
+    else:
+        parts = path.removeprefix("$.").split(".")
+    value = payload
+    for part in parts:
+        if isinstance(value, dict):
+            value = value.get(part)
+        elif isinstance(value, list) and part.isdigit():
+            index = int(part)
+            value = value[index] if index < len(value) else None
+        else:
+            return None
+    return value
+
+
+def _render_api_template(value, variables):
+    if isinstance(value, dict):
+        return {
+            key: _render_api_template(item, variables)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_render_api_template(item, variables) for item in value]
+    if not isinstance(value, str):
+        return value
+
+    exact = re.fullmatch(r"\{\{([a-z_]+)\}\}", value)
+    if exact:
+        name = exact.group(1)
+        if name not in variables:
+            raise SupplierConnectionError(
+                f"Unknown supplier request template variable: {name}."
+            )
+        return variables[name]
+
+    def replace(match):
+        name = match.group(1)
+        if name not in variables:
+            raise SupplierConnectionError(
+                f"Unknown supplier request template variable: {name}."
+            )
+        return str(variables[name])
+
+    return re.sub(r"\{\{([a-z_]+)\}\}", replace, value)
+
+
+def _configured_rest_request(supplier, operation, variables):
+    api_config = supplier.api_config
+    base_url = supplier.api_base_url.rstrip("/")
+    parsed_url = urlsplit(base_url)
+    if (
+        parsed_url.scheme != "https"
+        or not parsed_url.netloc
+        or parsed_url.username
+        or parsed_url.password
+        or parsed_url.query
+        or parsed_url.fragment
+    ):
+        raise SupplierConnectionError("Supplier API URL must use HTTPS.")
+
+    request_variables = {
+        **variables,
+        "api_credential": supplier.get_api_credentials(),
+        "api_username": supplier.api_username,
+    }
+    path = operation["path"]
+
+    def replace_path_variable(match):
+        name = match.group(1)
+        if name not in variables:
+            raise SupplierConnectionError(
+                f"Unknown supplier request template variable: {name}."
+            )
+        return quote(str(variables[name]), safe="")
+
+    path = re.sub(r"\{\{([a-z_]+)\}\}", replace_path_variable, path)
+    url = f"{base_url}{path}"
+    method = operation["method"].upper()
+    headers = {"Accept": "application/json"}
+    for name, value in operation.get("headers", {}).items():
+        header_value = str(_render_api_template(value, request_variables))
+        if "\r" in header_value or "\n" in header_value:
+            raise SupplierConnectionError(
+                "Supplier request configuration produced an invalid header."
+            )
+        headers[name] = header_value
+
+    auth = api_config["auth"]
+    credentials = request_variables["api_credential"]
+    auth_type = auth["type"]
+    if auth_type == "api_key_header":
+        if "\r" in credentials or "\n" in credentials:
+            raise SupplierConnectionError(
+                "Supplier API credentials contain invalid header characters."
+            )
+        headers[auth["header"]] = credentials
+    elif auth_type == "bearer":
+        if "\r" in credentials or "\n" in credentials:
+            raise SupplierConnectionError(
+                "Supplier API credentials contain invalid header characters."
+            )
+        headers["Authorization"] = f"Bearer {credentials}"
+    elif auth_type == "basic":
+        if "\r" in supplier.api_username or "\n" in supplier.api_username:
+            raise SupplierConnectionError(
+                "Supplier username contains invalid authentication characters."
+            )
+        encoded = base64.b64encode(
+            f"{supplier.api_username}:{credentials}".encode("utf-8")
+        ).decode("ascii")
+        headers["Authorization"] = f"Basic {encoded}"
+
+    body = operation.get("body")
+    request_data = None
+    if body is not None:
+        request_data = json.dumps(
+            _render_api_template(body, request_variables),
+        ).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+
+    request = Request(
+        url,
+        data=request_data,
+        method=method,
+        headers=headers,
+    )
+    opener = build_opener(_NoRedirectHandler)
+    try:
+        with opener.open(request, timeout=20) as response:
+            if not 200 <= response.getcode() < 300:
+                raise SupplierConnectionError(
+                    f"Supplier endpoint returned HTTP {response.getcode()}."
+                )
+            try:
+                payload = json.loads(response.read().decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                raise SupplierConnectionError(
+                    "Supplier endpoint did not return valid JSON."
+                ) from error
+    except HTTPError as error:
+        raise SupplierConnectionError(
+            f"Supplier endpoint returned HTTP {error.code}."
+        ) from error
+    except URLError as error:
+        raise SupplierConnectionError(
+            f"Could not reach supplier endpoint: {error.reason}"
+        ) from error
+    except TimeoutError as error:
+        raise SupplierConnectionError("Supplier endpoint timed out.") from error
+
+    if not isinstance(payload, (dict, list)):
+        raise SupplierConnectionError(
+            "Supplier endpoint returned an unexpected response."
+        )
+    return payload
+
+
+def _configured_status_result(
+    supplier,
+    payload,
+    provider_reference="",
+    fields=None,
+    allow_missing_status=False,
+):
+    status_config = supplier.api_config["status"]
+    fields = fields or status_config["fields"]
+    if not isinstance(fields, dict):
+        raise SupplierConnectionError(
+            "Supplier response field configuration is invalid."
+        )
+    status_path = fields.get("status", "")
+    raw_status = _json_path_value(payload, status_path)
+    if raw_status in (None, "") or isinstance(raw_status, (dict, list)):
+        if allow_missing_status:
+            raw_status = ""
+        else:
+            raise SupplierConnectionError(
+                "Supplier response did not include the configured status field."
+            )
+    if raw_status:
+        raw_status = str(raw_status).strip().casefold()
+    status = "pending"
+    status_values = status_config.get("status_values", {})
+    for result_status in ("success", "failed", "pending"):
+        configured_values = status_values.get(result_status)
+        if configured_values is None:
+            configured_values = {
+                "success": ("success", "successful", "complete", "completed", "done", "replied"),
+                "failed": ("failed", "failure", "error", "rejected", "cancelled", "canceled"),
+                "pending": ("pending", "processing", "in_progress", "in progress"),
+            }[result_status]
+        if raw_status and raw_status in {
+            str(value).strip().casefold()
+            for value in configured_values
+        }:
+            status = result_status
+            break
+
+    reference_path = fields.get("provider_reference", "")
+    if not isinstance(reference_path, str):
+        raise SupplierConnectionError(
+            "Supplier response field configuration is invalid."
+        )
+    response_reference = _json_path_value(
+        payload,
+        reference_path,
+    )
+    message_value = _json_path_value(payload, fields.get("message", ""))
+    username_value = _json_path_value(payload, fields.get("username", ""))
+    password_value = _json_path_value(payload, fields.get("password", ""))
+    expiry_value = _json_path_value(payload, fields.get("expires_at", ""))
+    message = str(message_value).strip() if message_value is not None else ""
+    username = str(username_value).strip() if username_value is not None else ""
+    password = str(password_value).strip() if password_value is not None else ""
+    if not (username and password) and message:
+        username, password, _ = _rental_login_details({}, {}, message)
+
+    expires_at = None
+    if expiry_value:
+        expiry_text = re.sub(
+            r"\s*\(UTC\)\s*$",
+            "",
+            str(expiry_value).strip(),
+            flags=re.IGNORECASE,
+        )
+        if expiry_text.endswith("Z"):
+            expiry_text = f"{expiry_text[:-1]}+00:00"
+        try:
+            expires_at = datetime.fromisoformat(expiry_text)
+        except ValueError:
+            expires_at = None
+        if expires_at and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at is None and message:
+        _, _, expires_at = _rental_login_details({}, {}, message)
+
+    return SupplierOrderResult(
+        provider_reference=(
+            str(response_reference).strip()
+            if response_reference not in (None, "")
+            else provider_reference
+        ),
+        status=status,
+        message=message,
+        login_username=username,
+        login_password=password,
+        login_expires_at=expires_at,
+    )
+
+
+def place_configured_rest_order(
+    supplier,
+    offer_type,
+    item_id,
+    customer_email,
+    client_reference,
+):
+    variables = {
+        "service_id": str(item_id),
+        "offer_type": offer_type,
+        "customer_email": customer_email,
+        "client_reference": client_reference,
+    }
+    payload = _configured_rest_request(
+        supplier,
+        supplier.api_config["submit"],
+        variables,
+    )
+    result = _configured_status_result(
+        supplier,
+        payload,
+        fields=supplier.api_config["submit"].get(
+            "fields",
+            supplier.api_config["status"]["fields"],
+        ),
+        allow_missing_status=True,
+    )
+    if result.status == "pending" and not result.provider_reference:
+        raise SupplierConnectionError(
+            "Supplier accepted the order without returning its order reference."
+        )
+    return result
+
+
+def check_configured_rest_order(supplier, order):
+    variables = {
+        "service_id": order.offer.service_id,
+        "offer_type": order.offer.offer_type,
+        "customer_email": order.transaction.customer_email,
+        "client_reference": order.transaction.reference,
+        "provider_reference": order.provider_reference,
+    }
+    payload = _configured_rest_request(
+        supplier,
+        supplier.api_config["status"],
+        variables,
+    )
+    return _configured_status_result(
+        supplier,
+        payload,
+        order.provider_reference,
     )
 
 
