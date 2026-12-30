@@ -59,7 +59,7 @@
                     <button class="button button-small" type="submit">{% if editing_supplier %}Save supplier{% else %}Add supplier{% endif %}</button>
                     {% if editing_supplier %}<a class="action-button" href="{% url 'supplier_manager' %}">Cancel</a>{% endif %}
                 </div>
-                <p class="demo-note">Choose Manual to send orders to staff for fulfillment, or API to connect a distributor. For API suppliers, select the distributor protocol. Universal REST APIs use the JSON configuration below; FlashX and Dhru Fusion use their built-in integrations. For a REST distributor, provide its API URL, credentials, submit/status endpoints, authentication, and response field paths. Pending REST orders are checked every 30 seconds, and returned rental/license logins are saved to customer history. Add offers with the exact distributor service IDs; new offers remain hidden until priced and published.</p>
+                <p class="demo-note">Choose Manual to send orders to staff for fulfillment, or API to connect a distributor. For API suppliers, select the distributor protocol. Universal REST APIs use the JSON configuration below; FlashX and Dhru Fusion use their built-in integrations. For a REST distributor, provide its API URL, credentials, submit/status endpoints, authentication, and response field paths. Pending FlashX and configured REST orders are checked every 30 seconds, and returned rental/license logins are saved to customer history. Add offers with the exact distributor service IDs; new offers remain hidden until priced and published.</p>
                 <details class="demo-note">
                     <summary>Example REST order configuration</summary>
                     <pre>{% verbatim %}{

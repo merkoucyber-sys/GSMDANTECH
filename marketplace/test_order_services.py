@@ -1,5 +1,5 @@
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
@@ -177,6 +177,136 @@ class FlashXRentalReplyTests(TestCase):
         self.assertEqual(result.provider_reference, "FX-90")
         self.assertEqual(result.login_username, "rental-user")
         self.assertEqual(result.login_password, "rental-pass-01")
+
+
+@override_settings(
+    TOOL_CREDENTIALS_ENCRYPTION_KEY=Fernet.generate_key().decode("ascii"),
+)
+class FlashXDelayedReplyTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="flashx-reply-customer",
+            email="flashx-reply@example.com",
+            password="test-password",
+        )
+        self.wallet = Wallet.objects.get(user=self.user)
+        self.supplier = Supplier.objects.create(
+            name="FlashX delayed replies",
+            integration_type=Supplier.IntegrationType.REST,
+            api_base_url="https://supplier.example/api/v1",
+        )
+        self.supplier.set_api_credentials("flashx-api-key")
+        self.supplier.save(update_fields=("api_credentials_encrypted",))
+        self.offer = SupplierOffer.objects.create(
+            supplier=self.supplier,
+            name="FlashX rental",
+            offer_type=SupplierOffer.OfferType.RENTAL,
+            duration="1 month",
+            description="FlashX rental",
+            service_id="15",
+            price=Decimal("10.00"),
+        )
+        self.transaction = Transaction.objects.create(
+            wallet=self.wallet,
+            transaction_type=Transaction.Type.RENTAL,
+            amount=Decimal("10.00"),
+            status=Transaction.Status.PENDING,
+            description=self.offer.name,
+            reference="FLASHX-DELAYED-REPLY",
+        )
+        self.order = SupplierOrder.objects.create(
+            transaction=self.transaction,
+            supplier=self.supplier,
+            offer=self.offer,
+            status=SupplierOrder.Status.PROCESSING,
+            provider_reference="FX-REPLY-100",
+            status_message="Waiting for FlashX reply.",
+            scheduled_at=timezone.now() - timedelta(minutes=1),
+        )
+        SupplierOrder.objects.filter(pk=self.order.pk).update(
+            updated_at=timezone.now() - timedelta(minutes=1),
+        )
+
+    @patch("marketplace.order_services.record_platform_sale")
+    @patch("marketplace.supplier_api.build_opener")
+    def test_flashx_reply_poll_completes_rental_and_saves_expiry(
+        self,
+        build_opener,
+        record_sale,
+    ):
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.getcode.return_value = 200
+        response.read.return_value = json.dumps({
+            "orders": [{
+                "id": "FX-REPLY-100",
+                "status": "Replied",
+                "admin_message": (
+                    "Login: fxp-sample | Password: sample-password\n"
+                    "FlashXPro Tool login\n"
+                    "Valid until: 2026-12-31T18:17:39.226513+00:00 (UTC)"
+                ),
+                "rental_login": {
+                    "username": "fxp-sample",
+                    "password": "sample-password",
+                    "expires_at": "2026-12-31T18:17:39.226513+00:00",
+                },
+            }],
+        }).encode("utf-8")
+        build_opener.return_value.open.return_value = response
+
+        process_due_supplier_orders()
+
+        self.order.refresh_from_db()
+        self.transaction.refresh_from_db()
+        self.assertEqual(self.order.status, SupplierOrder.Status.COMPLETED)
+        self.assertEqual(self.transaction.status, Transaction.Status.COMPLETED)
+        self.assertEqual(self.order.provider_login_username, "fxp-sample")
+        self.assertEqual(self.order.get_provider_login_password(), "sample-password")
+        self.assertEqual(
+            self.order.provider_login_expires_at,
+            datetime.fromisoformat("2026-12-31T18:17:39.226513+00:00"),
+        )
+        record_sale.assert_called_once()
+        request = build_opener.return_value.open.call_args.args[0]
+        self.assertEqual(request.get_method(), "GET")
+        self.assertEqual(
+            request.full_url,
+            "https://supplier.example/api/v1/orders",
+        )
+        self.assertEqual(request.get_header("X-api-key"), "flashx-api-key")
+
+        self.client.force_login(self.user)
+        history = self.client.get(reverse("rental_history"))
+        self.assertContains(history, "fxp-sample")
+        self.assertContains(history, "sample-password")
+
+    @patch("marketplace.order_services.record_platform_sale")
+    @patch("marketplace.supplier_api.build_opener")
+    def test_unmatched_flashx_order_is_not_completed(
+        self,
+        build_opener,
+        record_sale,
+    ):
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.getcode.return_value = 200
+        response.read.return_value = json.dumps({
+            "orders": [{
+                "order_id": "A-DIFFERENT-ORDER",
+                "status": "Replied",
+                "reply": "Login: another-user | Password: another-password",
+            }],
+        }).encode("utf-8")
+        build_opener.return_value.open.return_value = response
+
+        process_due_supplier_orders()
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, SupplierOrder.Status.PROCESSING)
+        self.assertEqual(self.order.provider_login_username, "")
+        self.assertEqual(self.order.provider_login_password_encrypted, "")
+        record_sale.assert_not_called()
 
 
 @override_settings(

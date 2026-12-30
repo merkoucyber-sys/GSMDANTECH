@@ -13,6 +13,7 @@ from .models import Supplier, SupplierOffer, SupplierOrder
 from .supplier_api import (
     SupplierConnectionError,
     check_configured_rest_order,
+    check_flashx_order,
     place_configured_rest_order,
     place_dhru_fusion_order,
     place_flashx_order,
@@ -498,21 +499,31 @@ def submit_supplier_order_now(order_id):
     return order
 
 
-def _poll_configured_rest_order(order_id):
+def _poll_supplier_order_status(order_id):
     order = SupplierOrder.objects.select_related(
         "supplier",
         "offer",
         "transaction",
     ).get(pk=order_id)
+    uses_flashx = (
+        order.supplier.integration_type == Supplier.IntegrationType.REST
+        and not order.supplier.api_config
+    )
     if (
         order.status != SupplierOrder.Status.PROCESSING
-        or not order.supplier.has_configured_order_status_api
+        or not (
+            order.supplier.has_configured_order_status_api
+            or uses_flashx
+        )
         or not order.provider_reference
     ):
         return False
 
     try:
-        result = check_configured_rest_order(order.supplier, order)
+        if order.supplier.api_config:
+            result = check_configured_rest_order(order.supplier, order)
+        else:
+            result = check_flashx_order(order.supplier, order)
     except SupplierConnectionError as error:
         message = str(error)
         if order.offer.offer_type == SupplierOffer.OfferType.RENTAL:
@@ -639,17 +650,17 @@ def process_due_supplier_orders(batch_size=25):
                 "Supplier response could not be confirmed. Manual review is required.",
             )
 
-    configured_supplier_ids = [
+    status_supplier_ids = [
         supplier.pk
         for supplier in Supplier.objects.filter(
             integration_type=Supplier.IntegrationType.REST,
             is_active=True,
         )
-        if supplier.has_configured_order_status_api
+        if supplier.has_configured_order_status_api or not supplier.api_config
     ]
     status_order_ids = list(
         SupplierOrder.objects.filter(
-            supplier_id__in=configured_supplier_ids,
+            supplier_id__in=status_supplier_ids,
             status=SupplierOrder.Status.PROCESSING,
             provider_reference__gt="",
             updated_at__lte=now - SUPPLIER_STATUS_POLL_INTERVAL,
@@ -657,7 +668,7 @@ def process_due_supplier_orders(batch_size=25):
     )
     for order_id in status_order_ids:
         try:
-            _poll_configured_rest_order(order_id)
+            _poll_supplier_order_status(order_id)
         except Exception:
             logger.exception(
                 "Unexpected error while checking supplier order %s; "

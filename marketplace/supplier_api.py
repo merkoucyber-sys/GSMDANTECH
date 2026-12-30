@@ -372,7 +372,12 @@ def _nested_message_values(value):
     messages = []
     if isinstance(value, dict):
         for key, child in value.items():
-            if str(key).casefold() in ("message", "reply", "detail"):
+            if str(key).casefold() in (
+                "message",
+                "reply",
+                "detail",
+                "admin_message",
+            ):
                 messages.extend(_nested_string_values(child))
             else:
                 messages.extend(_nested_message_values(child))
@@ -390,6 +395,7 @@ def _rental_login_details(order, payload, message):
             "login",
             "user",
             "account_username",
+            "rental_username",
         )
         or _nested_case_insensitive_value(
             payload,
@@ -405,6 +411,7 @@ def _rental_login_details(order, payload, message):
             "password",
             "pass",
             "account_password",
+            "rental_password",
         )
         or _nested_case_insensitive_value(
             payload,
@@ -420,6 +427,7 @@ def _rental_login_details(order, payload, message):
             "expires_at",
             "expiry",
             "expiration",
+            "rental_login_expires_at",
         )
         or _nested_case_insensitive_value(
             payload,
@@ -857,10 +865,14 @@ def place_flashx_order(supplier, offer_type, item_id, customer_email):
             "Supplier order endpoint returned an unexpected response."
         )
 
-    order = payload.get("order")
+    return _flashx_order_result(payload, offer_type)
+
+
+def _flashx_order_result(payload, offer_type, provider_reference=""):
+    order = payload.get("order") if isinstance(payload, dict) else None
     if not isinstance(order, dict):
         order = payload
-    provider_reference = str(
+    response_reference = (
         _nested_case_insensitive_value(
             order,
             "provider_reference",
@@ -876,6 +888,7 @@ def place_flashx_order(supplier, offer_type, item_id, customer_email):
             "reference",
         )
     )
+    provider_reference = str(response_reference or provider_reference)
     raw_status = _nested_case_insensitive_value(
         order,
         "status",
@@ -899,8 +912,20 @@ def place_flashx_order(supplier, offer_type, item_id, customer_email):
     else:
         status = "pending"
     message = (
-        _nested_case_insensitive_value(order, "message", "reply", "detail")
-        or _nested_case_insensitive_value(payload, "message", "reply", "detail")
+        _nested_case_insensitive_value(
+            order,
+            "message",
+            "reply",
+            "detail",
+            "admin_message",
+        )
+        or _nested_case_insensitive_value(
+            payload,
+            "message",
+            "reply",
+            "detail",
+            "admin_message",
+        )
     )
     login_username = ""
     login_password = ""
@@ -925,6 +950,94 @@ def place_flashx_order(supplier, offer_type, item_id, customer_email):
         login_username,
         login_password,
         login_expires_at,
+    )
+
+
+def _find_flashx_order(payload, provider_reference):
+    reference_names = {
+        "id",
+        "order_id",
+        "order_reference",
+        "provider_reference",
+        "reference",
+    }
+
+    def find(value):
+        if isinstance(value, dict):
+            for name, candidate in value.items():
+                if (
+                    str(name).casefold() in reference_names
+                    and candidate not in (None, "")
+                    and str(candidate).strip() == provider_reference
+                ):
+                    return value
+            for child in value.values():
+                match = find(child)
+                if match is not None:
+                    return match
+        elif isinstance(value, list):
+            for child in value:
+                match = find(child)
+                if match is not None:
+                    return match
+        return None
+
+    return find(payload)
+
+
+def check_flashx_order(supplier, order):
+    api_key = supplier.get_api_credentials().strip()
+    if not api_key:
+        raise SupplierConnectionError("No API key is configured for this supplier.")
+
+    parsed_url = urlsplit(supplier.api_base_url)
+    if parsed_url.scheme != "https" or not parsed_url.netloc:
+        raise SupplierConnectionError("Supplier API URL must use HTTPS.")
+
+    request = Request(
+        f"{supplier.api_base_url.rstrip('/')}/orders",
+        headers={
+            "Accept": "application/json",
+            "X-API-Key": api_key,
+        },
+    )
+    opener = build_opener(_NoRedirectHandler)
+    try:
+        with opener.open(request, timeout=20) as response:
+            if not 200 <= response.getcode() < 300:
+                raise SupplierConnectionError(
+                    f"Supplier endpoint returned HTTP {response.getcode()}."
+                )
+            try:
+                payload = json.loads(response.read().decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                raise SupplierConnectionError(
+                    "Supplier order list endpoint did not return valid JSON."
+                ) from error
+    except HTTPError as error:
+        raise SupplierConnectionError(
+            f"Supplier order list endpoint returned HTTP {error.code}."
+        ) from error
+    except URLError as error:
+        raise SupplierConnectionError(
+            f"Could not reach supplier endpoint: {error.reason}"
+        ) from error
+    except TimeoutError as error:
+        raise SupplierConnectionError("Supplier order list request timed out.") from error
+
+    if not isinstance(payload, (dict, list)):
+        raise SupplierConnectionError(
+            "Supplier order list endpoint returned an unexpected response."
+        )
+
+    provider_reference = str(order.provider_reference).strip()
+    matching_order = _find_flashx_order(payload, provider_reference)
+    if matching_order is None:
+        return SupplierOrderResult(provider_reference, "pending")
+    return _flashx_order_result(
+        matching_order,
+        order.offer.offer_type,
+        provider_reference,
     )
 
 

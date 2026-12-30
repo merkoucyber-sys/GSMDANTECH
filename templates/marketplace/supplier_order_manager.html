@@ -56,7 +56,7 @@
             </div>
         {% endif %}
 
-        <p class="demo-note">“Submitting” means checkout is calling the supplier. “Processing” means the order is waiting for a confirmed supplier result. Configured REST orders with a supplier reference are checked every 30 seconds; returned login details are added to the customer's history automatically. Insufficient supplier funds mean the order will be retried automatically after the provider reports no charge. Queued retries and REST status checks are handled by the background worker.</p>
+        <p class="demo-note">“Submitting” means checkout is calling the supplier. “Processing” means the order is waiting for a confirmed supplier result. FlashX and configured REST orders with a supplier reference are checked every 30 seconds; returned login details are added to the customer's history automatically. Insufficient supplier funds mean the order will be retried automatically after the provider reports no charge. Queued retries and supplier status checks are handled by the background worker.</p>
 
         <section class="panel transactions-panel">
             <div class="panel-heading">
